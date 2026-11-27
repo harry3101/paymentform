@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 
 /**
  * Clickable hero mark — HackEPS dragon-click style interaction.
@@ -29,11 +29,7 @@ export default function HeroInteractiveMark() {
       {burst ? (
         <span className="hero-burst" aria-hidden>
           {Array.from({ length: 8 }).map((_, i) => (
-            <span
-              key={i}
-              className="hero-burst__particle"
-              style={{ "--i": i } as CSSProperties}
-            />
+            <span key={i} className="hero-burst__particle" />
           ))}
         </span>
       ) : null}

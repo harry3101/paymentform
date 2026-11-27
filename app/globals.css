@@ -50,10 +50,16 @@ body::before {
   }
 
   .field-input {
-    @apply w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-[15px] text-white
-      outline-none transition backdrop-blur-sm
-      placeholder:text-white/30
-      focus:border-neon-purple/70 focus:ring-2 focus:ring-neon-purple/25;
+    @apply w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-[15px] text-white outline-none transition backdrop-blur-sm;
+  }
+
+  .field-input::placeholder {
+    color: rgb(255 255 255 / 0.3);
+  }
+
+  .field-input:focus {
+    border-color: rgb(178 75 255 / 0.7);
+    box-shadow: 0 0 0 2px rgb(178 75 255 / 0.25);
   }
 
   .field-error {
@@ -61,25 +67,55 @@ body::before {
   }
 
   .btn-primary {
-    @apply inline-flex w-full items-center justify-center gap-2 rounded-full bg-neon-deep px-5 py-3.5
-      text-base font-bold text-white shadow-glow-sm transition
-      hover:bg-neon-violet hover:shadow-glow active:scale-[0.99]
-      disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none disabled:active:scale-100;
+    @apply inline-flex w-full items-center justify-center gap-2 rounded-full bg-neon-deep px-5 py-3.5 text-base font-bold text-white shadow-glow-sm transition;
+  }
+
+  .btn-primary:hover {
+    @apply bg-neon-violet shadow-glow;
+  }
+
+  .btn-primary:active {
+    transform: scale(0.99);
+  }
+
+  .btn-primary:disabled {
+    @apply cursor-not-allowed bg-white/10 text-white/40 shadow-none;
+  }
+
+  .btn-primary:disabled:active {
+    transform: none;
   }
 
   .btn-secondary {
-    @apply inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5
-      px-5 py-3 text-sm font-semibold text-white/90 transition backdrop-blur
-      hover:border-neon-purple/50 hover:bg-white/10
-      disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex w-full items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white/90 transition backdrop-blur;
+  }
+
+  .btn-secondary:hover {
+    @apply border-neon-purple/50 bg-white/10;
+  }
+
+  .btn-secondary:disabled {
+    @apply cursor-not-allowed opacity-50;
   }
 
   .glass-card {
-    @apply rounded-2xl border border-neon-purple/35 bg-[#12061f]/90 p-5 shadow-glow-sm backdrop-blur-xl sm:p-6;
+    border-radius: 1rem;
+    border: 1px solid rgb(178 75 255 / 0.35);
+    background: rgb(18 6 31 / 0.9);
+    padding: 1.25rem;
+    box-shadow: 0 0 20px rgba(178, 75, 255, 0.25);
+    backdrop-filter: blur(24px);
+  }
+
+  @media (min-width: 640px) {
+    .glass-card {
+      padding: 1.5rem;
+    }
   }
 
   .section-kicker {
-    @apply font-mono text-xs font-semibold uppercase tracking-[0.22em] text-neon-magenta/80;
+    @apply font-mono text-xs font-semibold uppercase tracking-[0.22em];
+    color: rgb(232 121 249 / 0.8);
   }
 
   .glow-text {
@@ -479,7 +515,6 @@ body::before {
 }
 
 .hero-burst__particle {
-  --i: 0;
   position: absolute;
   left: 50%;
   top: 50%;
@@ -490,8 +525,16 @@ body::before {
   background: #b24bff;
   box-shadow: 0 0 12px rgba(232, 121, 249, 0.9);
   animation: hero-burst-fly 0.85s ease-out forwards;
-  transform: rotate(calc(var(--i) * 45deg)) translateY(0);
 }
+
+.hero-burst__particle:nth-child(1) { --rot: 0deg; }
+.hero-burst__particle:nth-child(2) { --rot: 45deg; }
+.hero-burst__particle:nth-child(3) { --rot: 90deg; }
+.hero-burst__particle:nth-child(4) { --rot: 135deg; }
+.hero-burst__particle:nth-child(5) { --rot: 180deg; }
+.hero-burst__particle:nth-child(6) { --rot: 225deg; }
+.hero-burst__particle:nth-child(7) { --rot: 270deg; }
+.hero-burst__particle:nth-child(8) { --rot: 315deg; }
 
 @keyframes robot-blink {
   0%,
@@ -520,10 +563,10 @@ body::before {
 @keyframes hero-burst-fly {
   0% {
     opacity: 1;
-    transform: rotate(calc(var(--i) * 45deg)) translateY(0) scale(1);
+    transform: rotate(var(--rot, 0deg)) translateY(0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: rotate(calc(var(--i) * 45deg)) translateY(-56px) scale(0.4);
+    transform: rotate(var(--rot, 0deg)) translateY(-56px) scale(0.4);
   }
 }
