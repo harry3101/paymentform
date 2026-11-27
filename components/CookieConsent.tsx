@@ -1,20 +1,26 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const STORAGE_KEY = "soc_arena_cookie_consent_v1";
 
 export default function CookieConsent() {
+  const pathname = usePathname();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
+    if (pathname?.startsWith("/12-30teext")) {
+      setVisible(false);
+      return;
+    }
     try {
       if (!localStorage.getItem(STORAGE_KEY)) setVisible(true);
     } catch {
       setVisible(true);
     }
-  }, []);
+  }, [pathname]);
 
   function choose(value: "accepted" | "essential") {
     try {

@@ -34,8 +34,6 @@ yarn-error.log*
 
 # local data stores
 .data/
-admin/.next/
-admin/node_modules/
 
 # typescript
 *.tsbuildinfo

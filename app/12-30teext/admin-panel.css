@@ -1,139 +1,134 @@
-:root {
-  --bg: #f4f7f6;
-  --ink: #12262c;
-  --mint: #1fb87e;
-  --line: #d5e0e3;
-  --card: #ffffff;
-  --danger: #d44535;
+.ops-shell {
+  --ops-bg: #f4f7f6;
+  --ops-ink: #12262c;
+  --ops-mint: #1fb87e;
+  --ops-line: #d5e0e3;
+  --ops-card: #ffffff;
+  --ops-danger: #d44535;
+  min-height: 100dvh;
+  color: var(--ops-ink);
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  background:
+    radial-gradient(900px 420px at 0% 0%, #d7efe6 0%, transparent 55%),
+    var(--ops-bg);
 }
 
-* {
+.ops-shell * {
   box-sizing: border-box;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  min-height: 100%;
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-  color: var(--ink);
-  background:
-    radial-gradient(900px 420px at 0% 0%, #d7efe6 0%, transparent 55%),
-    var(--bg);
-}
-
-button,
-input,
-select,
-textarea {
+.ops-shell button,
+.ops-shell input,
+.ops-shell select,
+.ops-shell textarea {
   font: inherit;
 }
 
-.container {
+.ops-shell .container {
   max-width: 1100px;
   margin: 0 auto;
   padding: 28px 16px 48px;
 }
 
-.card {
-  background: var(--card);
-  border: 1px solid var(--line);
+.ops-shell .card {
+  background: var(--ops-card);
+  border: 1px solid var(--ops-line);
   border-radius: 16px;
   padding: 20px;
   box-shadow: 0 10px 30px -18px rgba(18, 38, 44, 0.35);
 }
 
-.grid-2 {
+.ops-shell .grid-2 {
   display: grid;
   gap: 16px;
 }
 
 @media (min-width: 900px) {
-  .grid-2 {
+  .ops-shell .grid-2 {
     grid-template-columns: 1.1fr 0.9fr;
   }
 }
 
-h1,
-h2,
-h3 {
+.ops-shell h1,
+.ops-shell h2,
+.ops-shell h3 {
   margin: 0;
 }
 
-.muted {
+.ops-shell .muted {
   color: #5b7076;
   font-size: 14px;
 }
 
-.row {
+.ops-shell .row {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
   align-items: center;
 }
 
-.btn {
+.ops-shell .btn {
   border: none;
   border-radius: 10px;
   padding: 10px 14px;
-  background: var(--mint);
+  background: var(--ops-mint);
   color: white;
   font-weight: 700;
   cursor: pointer;
 }
 
-.btn:disabled {
+.ops-shell .btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.btn.secondary {
+.ops-shell .btn.secondary {
   background: white;
-  color: var(--ink);
-  border: 1px solid var(--line);
+  color: var(--ops-ink);
+  border: 1px solid var(--ops-line);
 }
 
-.btn.danger {
-  background: var(--danger);
+.ops-shell .btn.danger {
+  background: var(--ops-danger);
 }
 
-.field {
+.ops-shell .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-bottom: 12px;
 }
 
-.field label {
+.ops-shell .field label {
   font-size: 13px;
   font-weight: 700;
 }
 
-.field input,
-.field select,
-.field textarea {
-  border: 1px solid var(--line);
+.ops-shell .field input,
+.ops-shell .field select,
+.ops-shell .field textarea {
+  border: 1px solid var(--ops-line);
   border-radius: 10px;
   padding: 10px 12px;
   background: #fff;
+  color: var(--ops-ink);
 }
 
-.table {
+.ops-shell .table {
   width: 100%;
   border-collapse: collapse;
   font-size: 13px;
 }
 
-.table th,
-.table td {
+.ops-shell .table th,
+.ops-shell .table td {
   text-align: left;
   padding: 10px 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--ops-line);
   vertical-align: top;
 }
 
-.badge {
+.ops-shell .badge {
   display: inline-block;
   border-radius: 999px;
   padding: 3px 8px;
@@ -142,38 +137,39 @@ h3 {
   text-transform: uppercase;
 }
 
-.badge.paid {
+.ops-shell .badge.paid {
   background: #d9f7ea;
   color: #0f766e;
 }
 
-.badge.pending {
+.ops-shell .badge.pending {
   background: #fff4d6;
   color: #9a6700;
 }
 
-.badge.failed {
+.ops-shell .badge.failed {
   background: #ffe1dc;
   color: #b42318;
 }
 
-.error {
-  color: var(--danger);
+.ops-shell .error {
+  color: var(--ops-danger);
   font-size: 14px;
   font-weight: 600;
 }
 
-.tabs button {
-  border: 1px solid var(--line);
+.ops-shell .tabs button {
+  border: 1px solid var(--ops-line);
   background: white;
   border-radius: 999px;
   padding: 8px 14px;
   cursor: pointer;
   font-weight: 600;
+  color: var(--ops-ink);
 }
 
-.tabs button.active {
-  background: var(--ink);
+.ops-shell .tabs button.active {
+  background: var(--ops-ink);
   color: white;
-  border-color: var(--ink);
+  border-color: var(--ops-ink);
 }

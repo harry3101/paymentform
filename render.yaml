@@ -1,8 +1,7 @@
-# Main public site + secret admin UI on Render
-# Admin URL example: https://soc-admin-12-30teext.onrender.com
+# Single deploy: public site + obscure console at /12-30teext
+# Console URL example: https://YOUR-SERVICE.onrender.com/12-30teext
 
 services:
-  # ——— Public SOC Arena site ———
   - type: web
     name: student-participation-form
     runtime: node
@@ -34,30 +33,4 @@ services:
       - key: ORDER_ACCESS_SECRET
         sync: false
       - key: ADMIN_SECRET
-        sync: false
-      # Must match the live admin origin (see second service)
-      - key: ADMIN_ORIGIN
-        sync: false
-
-  # ——— Admin panel (obscure public URL) ———
-  - type: web
-    name: soc-admin-12-30teext
-    runtime: node
-    plan: free
-    region: singapore
-    branch: main
-    rootDir: admin
-    buildCommand: npm install && npm run build
-    startCommand: npm start
-    healthCheckPath: /
-    autoDeployTrigger: commit
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: NODE_VERSION
-        value: "22.11.0"
-      - key: NODE_OPTIONS
-        value: "--max-old-space-size=1536"
-      # Live main API URL, e.g. https://student-participation-form.onrender.com
-      - key: NEXT_PUBLIC_API_URL
         sync: false

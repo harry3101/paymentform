@@ -59,11 +59,7 @@ type BannerFormState = {
   sortOrder: number;
 };
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
-  "http://localhost:3000";
-
-const SECRET_KEY = "admin_secret_v1";
+const SECRET_KEY = "ops_secret_v1";
 
 const EMPTY_FORM: BannerFormState = {
   type: "early_bird",
@@ -133,7 +129,7 @@ function formPayload(form: BannerFormState) {
   };
 }
 
-export default function AdminPage() {
+export default function OpsPage() {
   const [secret, setSecret] = useState("");
   const [authed, setAuthed] = useState(false);
   const [tab, setTab] = useState<"payments" | "banners" | "legal">("payments");
@@ -175,7 +171,7 @@ export default function AdminPage() {
     setError(null);
     try {
       const q = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
-      const res = await fetch(`${API_BASE}/api/admin/payments${q}`, {
+      const res = await fetch(`/api/admin/payments${q}`, {
         headers: { "x-admin-secret": nextSecret },
       });
       const data = await res.json();
@@ -198,7 +194,7 @@ export default function AdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/admin/banners`, { headers });
+      const res = await fetch(`/api/admin/banners`, { headers });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Failed to load banners");
@@ -215,7 +211,7 @@ export default function AdminPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/admin/legal`, { headers });
+      const res = await fetch(`/api/admin/legal`, { headers });
       const data = await res.json();
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Failed to load legal docs");
@@ -237,7 +233,7 @@ export default function AdminPage() {
     setLegalSaving(true);
     setError(null);
     try {
-      const res = await fetch(`${API_BASE}/api/admin/legal`, {
+      const res = await fetch(`/api/admin/legal`, {
         method: "PUT",
         headers,
         body: JSON.stringify({
@@ -277,7 +273,7 @@ export default function AdminPage() {
     setLoading(true);
     try {
       const payload = formPayload(bannerForm);
-      const res = await fetch(`${API_BASE}/api/admin/banners`, {
+      const res = await fetch(`/api/admin/banners`, {
         method: editingId ? "PATCH" : "POST",
         headers,
         body: JSON.stringify(
@@ -310,7 +306,7 @@ export default function AdminPage() {
   }
 
   async function toggleBanner(banner: Banner) {
-    const res = await fetch(`${API_BASE}/api/admin/banners`, {
+    const res = await fetch(`/api/admin/banners`, {
       method: "PATCH",
       headers,
       body: JSON.stringify({ id: banner.id, active: !banner.active }),
@@ -321,7 +317,7 @@ export default function AdminPage() {
   async function removeBanner(id: string) {
     if (!confirm("Delete this banner?")) return;
     const res = await fetch(
-      `${API_BASE}/api/admin/banners?id=${encodeURIComponent(id)}`,
+      `/api/admin/banners?id=${encodeURIComponent(id)}`,
       { method: "DELETE", headers }
     );
     if (res.ok) {
@@ -334,31 +330,27 @@ export default function AdminPage() {
     return (
       <main className="container" style={{ maxWidth: 480 }}>
         <div className="card">
-          <h1>Admin login</h1>
+          <h1>Sign in</h1>
           <p className="muted" style={{ marginTop: 8 }}>
-            Enter the admin secret from the main app <code>.env</code> (
-            <code>ADMIN_SECRET</code>).
+            Enter the secret from <code>ADMIN_SECRET</code> in <code>.env</code>.
           </p>
           <form onSubmit={onLogin} style={{ marginTop: 18 }}>
             <div className="field">
-              <label htmlFor="secret">Admin secret</label>
+              <label htmlFor="secret">Secret</label>
               <input
                 id="secret"
                 type="password"
                 value={secret}
                 onChange={(e) => setSecret(e.target.value)}
-                placeholder="ADMIN_SECRET"
+                placeholder="••••••••"
                 required
               />
             </div>
             {error ? <p className="error">{error}</p> : null}
             <button className="btn" type="submit" disabled={loading}>
-              {loading ? "Checking…" : "Open admin"}
+              {loading ? "Checking…" : "Continue"}
             </button>
           </form>
-          <p className="muted" style={{ marginTop: 14 }}>
-            API: {API_BASE}
-          </p>
         </div>
       </main>
     );
@@ -368,10 +360,8 @@ export default function AdminPage() {
     <main className="container">
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 18 }}>
         <div>
-          <h1>Admin panel</h1>
-          <p className="muted">
-            Payments · Banners · Privacy &amp; Cookies
-          </p>
+          <h1>Console</h1>
+          <p className="muted">Payments · Banners · Privacy &amp; Cookies</p>
         </div>
         <div className="row">
           <button
@@ -778,7 +768,7 @@ export default function AdminPage() {
                 <div
                   key={b.id}
                   style={{
-                    border: "1px solid var(--line)",
+                    border: "1px solid var(--ops-line)",
                     borderRadius: 12,
                     padding: 12,
                     background: b.backgroundColor,

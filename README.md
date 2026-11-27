@@ -1,60 +1,44 @@
-# Student Participation Form + Admin
+# Student Participation Form
 
-- **Student form** (port **3000**): Razorpay live checkout (₹1)
-- **Admin panel** (port **3001**): payment confirmations + promo banners
+One Next.js app: public site + obscure console at **`/12-30teext`**.
 
 ## Setup
 
-### 1. Main app env
-
 ```bash
 cp .env.example .env
+npm install
+npm run dev
 ```
 
-Fill:
+Env essentials:
 
 ```env
 RAZORPAY_KEY_ID=rzp_live_...
 RAZORPAY_KEY_SECRET=...
 ADMIN_SECRET=your-strong-secret
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-ADMIN_ORIGIN=http://localhost:3001
 ```
 
-Get live keys: [Razorpay Dashboard → API Keys](https://dashboard.razorpay.com/app/keys) (Live Mode).
+- Site: http://localhost:3000  
+- Console: http://localhost:3000/12-30teext (login with `ADMIN_SECRET`)
 
-### 2. Install & run
+## Console features
 
-```bash
-npm install
-npm install --prefix admin
+1. **Payments** — paid / pending confirmations  
+2. **Banners** — Early Bird timer, copy, coupons  
+3. **Privacy / Cookies** — editable legal pages  
 
-# Terminal 1 — student form
-npm run dev
+## Deploy (Render)
 
-# Terminal 2 — admin panel
-npm run dev:admin
-```
+Single service from `render.yaml`. Set `ADMIN_SECRET` and Razorpay vars in the dashboard.  
+Live console: `https://YOUR-SERVICE.onrender.com/12-30teext`
 
-- Form: http://localhost:3000  
-- Admin: http://localhost:3001 (login with `ADMIN_SECRET`)
+You can delete the old separate `soc-admin-12-30teext` Render service if it still exists.
 
-## Admin features
+## Razorpay webhook
 
-1. **Payments** — see paid / pending student payments confirmed via Razorpay  
-2. **Banners** — create Early Bird / After Early Bird / Other banners  
-   - Fill title, subtitle, colors, badge  
-   - Active banners appear on the student form automatically  
-
-## Razorpay webhook (recommended)
-
-Dashboard → Webhooks → add:
-
-`https://YOUR_DOMAIN/api/payment/webhook`
-
-Event: `payment.captured`  
-Copy secret into `RAZORPAY_WEBHOOK_SECRET`.
+`https://YOUR_DOMAIN/api/payment/webhook` — event `payment.captured` → `RAZORPAY_WEBHOOK_SECRET`.
 
 ## Fee
 
-Configured in `lib/config.ts` → `AMOUNT: 1`.
+Configured in `lib/config.ts` → `AMOUNT`.
