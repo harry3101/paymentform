@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { PAYMENT_CONFIG } from "@/lib/config";
+import { createOrderAccessToken } from "@/lib/order-access";
 import {
   createLocalOrderId,
   savePaymentOrder,
   type PaymentOrder,
 } from "@/lib/payment-store";
+import { quoteAmount } from "@/lib/pricing";
 import {
   createRazorpayOrder,
   getRazorpayConfig,
@@ -13,8 +15,8 @@ import {
 import { isValidIndianPhone, normalizeIndianPhone } from "@/lib/upi";
 
 /**
- * Student-form create order (validates student fields, then Razorpay order).
- * Also available as POST /api/create-order for generic Standard Checkout.
+ * Student-form create order.
+ * Amount is ALWAYS server-side (base + optional coupon from admin banners).
  */
 export async function POST(request: Request) {
   try {
@@ -37,6 +39,7 @@ export async function POST(request: Request) {
     const college = String(body.college ?? "").trim();
     const courseYear = String(body.courseYear ?? "").trim();
     const notes = String(body.notes ?? "").trim();
+    const couponCode = String(body.couponCode ?? "").trim();
 
     if (!fullName || !email || !phone || !college || !courseYear) {
       return NextResponse.json(
@@ -59,24 +62,40 @@ export async function POST(request: Request) {
       );
     }
 
+    let quote;
+    try {
+      quote = await quoteAmount(couponCode || null);
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Invalid or expired coupon" },
+        { status: 400 }
+      );
+    }
+
     const orderId = createLocalOrderId();
+    const accessToken = createOrderAccessToken(orderId);
+
     const rzpOrder = await createRazorpayOrder({
       receipt: orderId,
-      amountInr: PAYMENT_CONFIG.AMOUNT,
+      amountInr: quote.discountedAmount,
       notes: {
         orderId,
         fullName,
         email,
         phone: normalizeIndianPhone(phone),
         college,
+        coupon: quote.couponCode || "",
+        discountPercent: String(quote.discountPercent || 0),
       },
     });
 
     const now = new Date().toISOString();
     const record: PaymentOrder = {
       orderId,
+      accessToken,
       razorpayOrderId: rzpOrder.id,
-      amount: PAYMENT_CONFIG.AMOUNT,
+      amount: quote.discountedAmount,
+      originalAmount: quote.originalAmount,
       currency: PAYMENT_CONFIG.CURRENCY,
       status: "created",
       paymentId: null,
@@ -89,6 +108,9 @@ export async function POST(request: Request) {
         courseYear,
         notes,
       },
+      couponCode: quote.couponCode,
+      discountPercent: quote.discountPercent,
+      submitted: false,
       createdAt: now,
       updatedAt: now,
       paidAt: null,
@@ -99,10 +121,15 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ok: true,
       orderId,
+      accessToken,
       order_id: rzpOrder.id,
       razorpayOrderId: rzpOrder.id,
       amount: rzpOrder.amount,
+      amountInr: quote.discountedAmount,
       currency: rzpOrder.currency,
+      originalAmount: quote.originalAmount,
+      discountPercent: quote.discountPercent,
+      couponCode: quote.couponCode,
       key_id:
         process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
         process.env.RAZORPAY_KEY_ID,

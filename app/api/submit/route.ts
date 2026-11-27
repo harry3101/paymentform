@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
+import { assertOrderAccess, notFoundResponse } from "@/lib/order-access";
 import {
   getPaymentByOrderId,
-  listPaymentOrders,
+  markOrderSubmitted,
 } from "@/lib/payment-store";
 
+/**
+ * Accept submission only for a paid order the caller owns (accessToken).
+ * Never trust client paymentStatus. Never allow reusing another student's paymentId.
+ */
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -15,41 +20,61 @@ export async function POST(request: Request) {
       );
     }
 
-    const paymentRef = String(body.paymentRef ?? "").trim();
-    let paid = body.paymentStatus === "paid";
+    const orderId = String(body.orderId || body.paymentRef || "").trim();
+    const accessToken = String(body.accessToken || "").trim();
 
-    if (paymentRef) {
-      const byOrder = await getPaymentByOrderId(paymentRef);
-      if (byOrder?.status === "paid") {
-        paid = true;
-      } else {
-        const all = await listPaymentOrders({ status: "paid" });
-        paid = all.some(
-          (p) => p.paymentId === paymentRef || p.orderId === paymentRef
-        );
-      }
+    if (!orderId || !accessToken) {
+      return NextResponse.json(
+        { ok: false, error: "Missing order access credentials" },
+        { status: 400 }
+      );
     }
 
-    if (!paid) {
+    const order = await getPaymentByOrderId(orderId);
+    if (!order || !assertOrderAccess(order, accessToken)) {
+      return notFoundResponse() as unknown as NextResponse;
+    }
+
+    if (order.status !== "paid") {
       return NextResponse.json(
         { ok: false, error: "Payment not confirmed" },
         { status: 402 }
       );
     }
 
+    if (order.submitted) {
+      return NextResponse.json(
+        { ok: false, error: "Already submitted" },
+        { status: 409 }
+      );
+    }
+
+    // Bind submission identity to the paid order's student record
+    const email = String(body.email).trim().toLowerCase();
+    if (order.student.email && order.student.email !== email) {
+      return NextResponse.json(
+        { ok: false, error: "Email does not match payment record" },
+        { status: 403 }
+      );
+    }
+
+    await markOrderSubmitted(order.orderId);
+
     console.log("[submission]", {
       id: body.id,
-      fullName: body.fullName,
-      email: body.email,
-      amount: body.amount,
-      paymentRef,
-      at: body.createdAt,
+      orderId: order.orderId,
+      fullName: order.student.fullName,
+      email: order.student.email,
+      amount: order.amount,
+      paymentId: order.paymentId,
+      at: new Date().toISOString(),
     });
 
     return NextResponse.json({
       ok: true,
       message: "Submission received",
       id: body.id,
+      orderId: order.orderId,
     });
   } catch {
     return NextResponse.json(

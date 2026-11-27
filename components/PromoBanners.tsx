@@ -1,20 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-
-type Banner = {
-  id: string;
-  type: string;
-  title: string;
-  subtitle: string;
-  badgeText: string;
-  buttonText: string;
-  backgroundColor: string;
-  textColor: string;
-};
+import CountdownTimer from "@/components/CountdownTimer";
+import type { PublicBanner } from "@/lib/banner-types";
 
 export default function PromoBanners() {
-  const [banners, setBanners] = useState<Banner[]>([]);
+  const [banners, setBanners] = useState<PublicBanner[]>([]);
 
   useEffect(() => {
     fetch("/api/banners")
@@ -34,7 +25,7 @@ export default function PromoBanners() {
       {banners.map((banner) => (
         <div
           key={banner.id}
-          className="overflow-hidden rounded-2xl px-5 py-4 shadow-soft"
+          className="overflow-hidden rounded-2xl border border-neon-purple/35 bg-[#12061f]/90 px-5 py-4 shadow-glow-sm backdrop-blur"
           style={{
             backgroundColor: banner.backgroundColor,
             color: banner.textColor,
@@ -46,15 +37,30 @@ export default function PromoBanners() {
             </p>
           ) : null}
           <p className="font-display text-lg font-bold leading-snug">
-            {banner.title}
+            {banner.uiHeadline?.trim() || banner.title}
           </p>
-          {banner.subtitle ? (
-            <p className="mt-1 text-sm opacity-90">{banner.subtitle}</p>
-          ) : null}
+          {(banner.uiBody?.trim() || banner.subtitle) && (
+            <p className="mt-1 text-sm opacity-90">
+              {banner.uiBody?.trim() || banner.subtitle}
+            </p>
+          )}
           {banner.buttonText ? (
             <p className="mt-3 inline-flex rounded-lg bg-white/20 px-3 py-1.5 text-xs font-semibold">
               {banner.buttonText}
             </p>
+          ) : null}
+          {banner.hasCoupon ? (
+            <p className="mt-2 text-xs opacity-80">
+              Have a coupon? Apply it below before paying.
+            </p>
+          ) : null}
+          {banner.showTimer && banner.closesAt ? (
+            <CountdownTimer
+              closesAt={banner.closesAt}
+              label="Offer closes in"
+              compact
+              textColor={banner.textColor}
+            />
           ) : null}
         </div>
       ))}

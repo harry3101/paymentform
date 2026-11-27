@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { assertOrderAccess, notFoundResponse } from "@/lib/order-access";
 import {
   getPaymentByOrderId,
   getPaymentByRazorpayOrderId,
@@ -7,12 +8,18 @@ import {
 import { verifyCheckoutSignature } from "@/lib/razorpay";
 
 /**
- * POST /api/payment/verify — student-form verify (same HMAC as /api/verify-payment).
+ * POST /api/payment/verify — student-form verify.
+ * Requires accessToken + valid Razorpay checkout signature.
  */
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const orderId = String(body.orderId || "").trim();
+    const accessToken = String(
+      body.accessToken ||
+        request.headers.get("x-order-access-token") ||
+        ""
+    ).trim();
     const razorpayOrderId = String(body.razorpay_order_id || "").trim();
     const paymentId = String(body.razorpay_payment_id || "").trim();
     const signature = String(body.razorpay_signature || "").trim();
@@ -22,6 +29,10 @@ export async function POST(request: Request) {
         { ok: false, error: "Missing payment verification fields." },
         { status: 400 }
       );
+    }
+
+    if (!accessToken) {
+      return notFoundResponse() as unknown as NextResponse;
     }
 
     const valid = verifyCheckoutSignature({
@@ -44,11 +55,8 @@ export async function POST(request: Request) {
       (orderId ? await getPaymentByOrderId(orderId) : null) ||
       (await getPaymentByRazorpayOrderId(razorpayOrderId));
 
-    if (!existing) {
-      return NextResponse.json(
-        { ok: false, error: "Payment order not found." },
-        { status: 404 }
-      );
+    if (!existing || !assertOrderAccess(existing, accessToken)) {
+      return notFoundResponse() as unknown as NextResponse;
     }
 
     if (

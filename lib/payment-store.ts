@@ -10,6 +10,8 @@ export type GatewayPaymentStatus =
 
 export interface PaymentOrder {
   orderId: string;
+  /** HMAC token issued at create — required for status/submit access */
+  accessToken: string;
   razorpayOrderId: string | null;
   amount: number;
   currency: string;
@@ -24,6 +26,10 @@ export interface PaymentOrder {
     courseYear: string;
     notes: string;
   };
+  couponCode?: string | null;
+  discountPercent?: number;
+  originalAmount?: number;
+  submitted?: boolean;
   createdAt: string;
   updatedAt: string;
   paidAt: string | null;
@@ -151,6 +157,20 @@ export async function markPaymentPending(
   const updated: PaymentOrder = {
     ...order,
     status: "pending",
+    updatedAt: new Date().toISOString(),
+  };
+  await savePaymentOrder(updated);
+  return updated;
+}
+
+export async function markOrderSubmitted(
+  orderId: string
+): Promise<PaymentOrder | null> {
+  const order = await getPaymentByOrderId(orderId);
+  if (!order) return null;
+  const updated: PaymentOrder = {
+    ...order,
+    submitted: true,
     updatedAt: new Date().toISOString(),
   };
   await savePaymentOrder(updated);

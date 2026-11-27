@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
-import { listBanners } from "@/lib/banner-store";
+import { listBanners, toPublicBanner } from "@/lib/banner-store";
 
-/** Public — active banners for the student form */
+/** Public — active banners for landing + registration (no coupon secrets). */
 export async function GET() {
   const banners = await listBanners({ activeOnly: true });
-  return NextResponse.json({ ok: true, banners });
+  return NextResponse.json({
+    ok: true,
+    banners: banners.map(toPublicBanner),
+  });
 }

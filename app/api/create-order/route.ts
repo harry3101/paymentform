@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { PAYMENT_CONFIG } from "@/lib/config";
+import { isAuthorizedAdmin } from "@/lib/admin-auth";
+import { createOrderAccessToken } from "@/lib/order-access";
 import {
   createLocalOrderId,
   savePaymentOrder,
@@ -14,7 +16,8 @@ import {
 
 /**
  * POST /api/create-order
- * Creates a Razorpay order (Standard Checkout step 1).
+ * Public callers: amount ALWAYS from PAYMENT_CONFIG (no client price tampering).
+ * Admin (x-admin-secret): may override amount in paise.
  */
 export async function POST(request: Request) {
   try {
@@ -31,10 +34,12 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    const amountPaise =
-      typeof body.amount === "number"
-        ? Math.round(body.amount)
-        : amountToPaise(PAYMENT_CONFIG.AMOUNT);
+    const isAdmin = isAuthorizedAdmin(request);
+
+    let amountPaise = amountToPaise(PAYMENT_CONFIG.AMOUNT);
+    if (isAdmin && typeof body.amount === "number") {
+      amountPaise = Math.round(body.amount);
+    }
 
     if (!Number.isFinite(amountPaise) || amountPaise < 100) {
       return NextResponse.json(
@@ -43,45 +48,45 @@ export async function POST(request: Request) {
       );
     }
 
-    const receipt =
-      String(body.receipt || "").trim() || createLocalOrderId();
+    const orderId = createLocalOrderId();
+    const accessToken = createOrderAccessToken(orderId);
 
     const order = await createRazorpayOrder({
-      receipt,
+      receipt: orderId,
       amountPaise,
-      notes: (body.notes as Record<string, string>) || {},
+      notes: (body.notes as Record<string, string>) || { orderId },
     });
 
-    // Keep a lightweight local record when used by the student form
-    if (body.fullName && body.email && body.phone) {
-      const orderId = receipt.startsWith("ord_") ? receipt : createLocalOrderId();
-      const now = new Date().toISOString();
-      const record: PaymentOrder = {
-        orderId,
-        razorpayOrderId: order.id,
-        amount: amountPaise / 100,
-        currency: order.currency,
-        status: "created",
-        paymentId: null,
-        signature: null,
-        student: {
-          fullName: String(body.fullName),
-          email: String(body.email),
-          phone: String(body.phone),
-          college: String(body.college || ""),
-          courseYear: String(body.courseYear || ""),
-          notes: String(body.notesText || body.studentNotes || ""),
-        },
-        createdAt: now,
-        updatedAt: now,
-        paidAt: null,
-      };
-      await savePaymentOrder(record);
-    }
+    const now = new Date().toISOString();
+    const record: PaymentOrder = {
+      orderId,
+      accessToken,
+      razorpayOrderId: order.id,
+      amount: amountPaise / 100,
+      currency: order.currency,
+      status: "created",
+      paymentId: null,
+      signature: null,
+      student: {
+        fullName: String(body.fullName || "").trim(),
+        email: String(body.email || "").trim().toLowerCase(),
+        phone: String(body.phone || "").trim(),
+        college: String(body.college || "").trim(),
+        courseYear: String(body.courseYear || "").trim(),
+        notes: String(body.notesText || body.studentNotes || "").trim(),
+      },
+      submitted: false,
+      createdAt: now,
+      updatedAt: now,
+      paidAt: null,
+    };
+    await savePaymentOrder(record);
 
     return NextResponse.json({
       ok: true,
       order_id: order.id,
+      orderId,
+      accessToken,
       amount: order.amount,
       currency: order.currency,
       key_id:

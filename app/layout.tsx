@@ -1,29 +1,29 @@
 import type { Metadata, Viewport } from "next";
-import { Manrope, Sora } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const sora = Sora({
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-sora",
+  variable: "--font-inter",
   display: "swap",
 });
 
-const manrope = Manrope({
+const jetbrains = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-manrope",
+  variable: "--font-jetbrains",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "Student Participation Form",
+  title: "SOC Arena — Cybersecurity Workshop & Hackathon",
   description:
-    "Register for student participation and pay the fee securely via UPI.",
+    "Phase 1 career guidance workshop and Phase 2 SOC Arena Hackathon. Register now.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#1fb87e",
+  themeColor: "#6a1b9a",
 };
 
 export default function RootLayout({
@@ -33,7 +33,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${sora.variable} ${manrope.variable} antialiased`}>
+      <body className={`${inter.variable} ${jetbrains.variable} antialiased`}>
         {children}
       </body>
     </html>

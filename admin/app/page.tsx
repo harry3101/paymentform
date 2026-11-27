@@ -8,6 +8,8 @@ type Payment = {
   amount: number;
   status: string;
   paymentId: string | null;
+  couponCode?: string | null;
+  discountPercent?: number;
   student: {
     fullName: string;
     email: string;
@@ -27,6 +29,30 @@ type Banner = {
   subtitle: string;
   badgeText: string;
   buttonText: string;
+  uiHeadline: string;
+  uiBody: string;
+  closesAt: string | null;
+  showTimer: boolean;
+  couponCode: string;
+  discountPercent: number;
+  backgroundColor: string;
+  textColor: string;
+  active: boolean;
+  sortOrder: number;
+};
+
+type BannerFormState = {
+  type: Banner["type"];
+  title: string;
+  subtitle: string;
+  badgeText: string;
+  buttonText: string;
+  uiHeadline: string;
+  uiBody: string;
+  closesAtLocal: string;
+  showTimer: boolean;
+  couponCode: string;
+  discountPercent: number;
   backgroundColor: string;
   textColor: string;
   active: boolean;
@@ -38,6 +64,74 @@ const API_BASE =
   "http://localhost:3000";
 
 const SECRET_KEY = "admin_secret_v1";
+
+const EMPTY_FORM: BannerFormState = {
+  type: "early_bird",
+  title: "",
+  subtitle: "",
+  badgeText: "",
+  buttonText: "",
+  uiHeadline: "",
+  uiBody: "",
+  closesAtLocal: "",
+  showTimer: true,
+  couponCode: "",
+  discountPercent: 0,
+  backgroundColor: "#6a1b9a",
+  textColor: "#ffffff",
+  active: true,
+  sortOrder: 0,
+};
+
+function toLocalInput(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function bannerToForm(b: Banner): BannerFormState {
+  return {
+    type: b.type,
+    title: b.title || "",
+    subtitle: b.subtitle || "",
+    badgeText: b.badgeText || "",
+    buttonText: b.buttonText || "",
+    uiHeadline: b.uiHeadline || "",
+    uiBody: b.uiBody || "",
+    closesAtLocal: toLocalInput(b.closesAt),
+    showTimer: b.showTimer !== false,
+    couponCode: b.couponCode || "",
+    discountPercent: b.discountPercent || 0,
+    backgroundColor: b.backgroundColor || "#6a1b9a",
+    textColor: b.textColor || "#ffffff",
+    active: b.active !== false,
+    sortOrder: b.sortOrder || 0,
+  };
+}
+
+function formPayload(form: BannerFormState) {
+  return {
+    type: form.type,
+    title: form.title,
+    subtitle: form.subtitle,
+    badgeText: form.badgeText,
+    buttonText: form.buttonText,
+    uiHeadline: form.uiHeadline,
+    uiBody: form.uiBody,
+    closesAt: form.closesAtLocal
+      ? new Date(form.closesAtLocal).toISOString()
+      : null,
+    showTimer: form.showTimer,
+    couponCode: form.couponCode,
+    discountPercent: form.discountPercent,
+    backgroundColor: form.backgroundColor,
+    textColor: form.textColor,
+    active: form.active,
+    sortOrder: form.sortOrder,
+  };
+}
 
 export default function AdminPage() {
   const [secret, setSecret] = useState("");
@@ -51,17 +145,8 @@ export default function AdminPage() {
   const [statusFilter, setStatusFilter] = useState("paid");
 
   const [banners, setBanners] = useState<Banner[]>([]);
-  const [bannerForm, setBannerForm] = useState({
-    type: "early_bird" as Banner["type"],
-    title: "",
-    subtitle: "",
-    badgeText: "",
-    buttonText: "",
-    backgroundColor: "#0f766e",
-    textColor: "#ffffff",
-    active: true,
-    sortOrder: 0,
-  });
+  const [bannerForm, setBannerForm] = useState<BannerFormState>(EMPTY_FORM);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem(SECRET_KEY);
@@ -132,37 +217,42 @@ export default function AdminPage() {
     await loadPayments(secret.trim());
   }
 
-  async function onCreateBanner(e: FormEvent) {
+  async function onSaveBanner(e: FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
     try {
+      const payload = formPayload(bannerForm);
       const res = await fetch(`${API_BASE}/api/admin/banners`, {
-        method: "POST",
+        method: editingId ? "PATCH" : "POST",
         headers,
-        body: JSON.stringify(bannerForm),
+        body: JSON.stringify(
+          editingId ? { id: editingId, ...payload } : payload
+        ),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Could not create banner");
+        throw new Error(data.error || "Could not save banner");
       }
-      setBannerForm({
-        type: "early_bird",
-        title: "",
-        subtitle: "",
-        badgeText: "",
-        buttonText: "",
-        backgroundColor: "#0f766e",
-        textColor: "#ffffff",
-        active: true,
-        sortOrder: 0,
-      });
+      setBannerForm(EMPTY_FORM);
+      setEditingId(null);
       await loadBanners();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Create failed");
+      setError(err instanceof Error ? err.message : "Save failed");
     } finally {
       setLoading(false);
     }
+  }
+
+  function startEdit(banner: Banner) {
+    setEditingId(banner.id);
+    setBannerForm(bannerToForm(banner));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setBannerForm(EMPTY_FORM);
   }
 
   async function toggleBanner(banner: Banner) {
@@ -180,7 +270,10 @@ export default function AdminPage() {
       `${API_BASE}/api/admin/banners?id=${encodeURIComponent(id)}`,
       { method: "DELETE", headers }
     );
-    if (res.ok) await loadBanners();
+    if (res.ok) {
+      if (editingId === id) cancelEdit();
+      await loadBanners();
+    }
   }
 
   if (!authed) {
@@ -222,7 +315,9 @@ export default function AdminPage() {
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 18 }}>
         <div>
           <h1>Admin panel</h1>
-          <p className="muted">Payments confirmation · Promo banners</p>
+          <p className="muted">
+            Payments · Early bird timer / copy · Coupons
+          </p>
         </div>
         <div className="row">
           <button
@@ -251,7 +346,7 @@ export default function AdminPage() {
           className={tab === "banners" ? "active" : ""}
           onClick={() => setTab("banners")}
         >
-          Banners
+          Banners / Offers
         </button>
       </div>
 
@@ -291,6 +386,7 @@ export default function AdminPage() {
                   <th>Student</th>
                   <th>College</th>
                   <th>Amount</th>
+                  <th>Coupon</th>
                   <th>Status</th>
                   <th>Payment ID</th>
                   <th>Paid at</th>
@@ -310,6 +406,18 @@ export default function AdminPage() {
                     </td>
                     <td>₹{p.amount}</td>
                     <td>
+                      {p.couponCode ? (
+                        <>
+                          <code>{p.couponCode}</code>
+                          {p.discountPercent ? (
+                            <div className="muted">{p.discountPercent}% off</div>
+                          ) : null}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>
                       <span className={`badge ${p.status === "paid" ? "paid" : p.status === "failed" ? "failed" : "pending"}`}>
                         {p.status}
                       </span>
@@ -322,7 +430,7 @@ export default function AdminPage() {
                 ))}
                 {!payments.length ? (
                   <tr>
-                    <td colSpan={6} className="muted">
+                    <td colSpan={7} className="muted">
                       No payments yet.
                     </td>
                   </tr>
@@ -334,11 +442,12 @@ export default function AdminPage() {
       ) : (
         <section className="grid-2">
           <div className="card">
-            <h2>Create banner</h2>
+            <h2>{editingId ? "Edit banner / offer" : "Create banner / offer"}</h2>
             <p className="muted" style={{ margin: "6px 0 14px" }}>
-              Early bird / after early bird / other — shows on the student form.
+              Early bird timer, frontend copy, closing date, and coupon discount
+              are all controlled here.
             </p>
-            <form onSubmit={onCreateBanner}>
+            <form onSubmit={onSaveBanner}>
               <div className="field">
                 <label>Type</label>
                 <select
@@ -350,7 +459,7 @@ export default function AdminPage() {
                     }))
                   }
                 >
-                  <option value="early_bird">Early Bird</option>
+                  <option value="early_bird">Early Bird (landing timer)</option>
                   <option value="after_early_bird">After Early Bird</option>
                   <option value="other">Other</option>
                 </select>
@@ -363,7 +472,7 @@ export default function AdminPage() {
                   onChange={(e) =>
                     setBannerForm((f) => ({ ...f, title: e.target.value }))
                   }
-                  placeholder="Early bird offer ends soon"
+                  placeholder="Early bird registration"
                 />
               </div>
               <div className="field">
@@ -374,7 +483,28 @@ export default function AdminPage() {
                   onChange={(e) =>
                     setBannerForm((f) => ({ ...f, subtitle: e.target.value }))
                   }
-                  placeholder="Register now at special fee"
+                  placeholder="Limited seats at early fee"
+                />
+              </div>
+              <div className="field">
+                <label>UI headline (frontend)</label>
+                <input
+                  value={bannerForm.uiHeadline}
+                  onChange={(e) =>
+                    setBannerForm((f) => ({ ...f, uiHeadline: e.target.value }))
+                  }
+                  placeholder="Overrides title on landing / register"
+                />
+              </div>
+              <div className="field">
+                <label>UI body text (frontend)</label>
+                <textarea
+                  rows={2}
+                  value={bannerForm.uiBody}
+                  onChange={(e) =>
+                    setBannerForm((f) => ({ ...f, uiBody: e.target.value }))
+                  }
+                  placeholder="Supporting copy shown under the headline"
                 />
               </div>
               <div className="field">
@@ -388,14 +518,74 @@ export default function AdminPage() {
                 />
               </div>
               <div className="field">
-                <label>Button / chip text</label>
+                <label>CTA / chip text</label>
                 <input
                   value={bannerForm.buttonText}
                   onChange={(e) =>
                     setBannerForm((f) => ({ ...f, buttonText: e.target.value }))
                   }
-                  placeholder="Limited seats"
+                  placeholder="Register now"
                 />
+              </div>
+              <div className="field">
+                <label>Closing date &amp; time</label>
+                <input
+                  type="datetime-local"
+                  value={bannerForm.closesAtLocal}
+                  onChange={(e) =>
+                    setBannerForm((f) => ({
+                      ...f,
+                      closesAtLocal: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={bannerForm.showTimer}
+                    onChange={(e) =>
+                      setBannerForm((f) => ({
+                        ...f,
+                        showTimer: e.target.checked,
+                      }))
+                    }
+                  />{" "}
+                  Show countdown timer on frontend
+                </label>
+              </div>
+              <div className="row">
+                <div className="field" style={{ flex: 1 }}>
+                  <label>Coupon code</label>
+                  <input
+                    value={bannerForm.couponCode}
+                    onChange={(e) =>
+                      setBannerForm((f) => ({
+                        ...f,
+                        couponCode: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    placeholder="EARLY50"
+                    style={{ textTransform: "uppercase" }}
+                  />
+                </div>
+                <div className="field" style={{ flex: 1 }}>
+                  <label>Discount %</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={bannerForm.discountPercent}
+                    onChange={(e) =>
+                      setBannerForm((f) => ({
+                        ...f,
+                        discountPercent: Number(e.target.value) || 0,
+                      }))
+                    }
+                    placeholder="20"
+                  />
+                </div>
               </div>
               <div className="row">
                 <div className="field" style={{ flex: 1 }}>
@@ -437,9 +627,24 @@ export default function AdminPage() {
                   Active (show on frontend)
                 </label>
               </div>
-              <button className="btn" type="submit" disabled={loading}>
-                {loading ? "Saving…" : "Create banner"}
-              </button>
+              <div className="row">
+                <button className="btn" type="submit" disabled={loading}>
+                  {loading
+                    ? "Saving…"
+                    : editingId
+                      ? "Update banner"
+                      : "Create banner"}
+                </button>
+                {editingId ? (
+                  <button
+                    className="btn secondary"
+                    type="button"
+                    onClick={cancelEdit}
+                  >
+                    Cancel edit
+                  </button>
+                ) : null}
+              </div>
             </form>
           </div>
 
@@ -468,9 +673,33 @@ export default function AdminPage() {
                       {b.active ? "Active" : "Hidden"}
                     </span>
                   </div>
-                  <div style={{ fontWeight: 800, marginTop: 4 }}>{b.title}</div>
-                  {b.subtitle ? <div style={{ opacity: 0.9, fontSize: 13 }}>{b.subtitle}</div> : null}
+                  <div style={{ fontWeight: 800, marginTop: 4 }}>
+                    {b.uiHeadline || b.title}
+                  </div>
+                  {(b.uiBody || b.subtitle) ? (
+                    <div style={{ opacity: 0.9, fontSize: 13 }}>
+                      {b.uiBody || b.subtitle}
+                    </div>
+                  ) : null}
+                  {b.closesAt ? (
+                    <div style={{ marginTop: 6, fontSize: 12, opacity: 0.9 }}>
+                      Closes: {new Date(b.closesAt).toLocaleString()}
+                      {b.showTimer ? " · timer on" : ""}
+                    </div>
+                  ) : null}
+                  {b.couponCode ? (
+                    <div style={{ marginTop: 6, fontSize: 12 }}>
+                      Coupon <code>{b.couponCode}</code> · {b.discountPercent}% off
+                    </div>
+                  ) : null}
                   <div className="row" style={{ marginTop: 10 }}>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => startEdit(b)}
+                    >
+                      Edit
+                    </button>
                     <button
                       type="button"
                       className="btn secondary"

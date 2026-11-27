@@ -66,14 +66,26 @@ export default function StudentParticipationForm() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [paymentPhase, setPaymentPhase] = useState<PaymentPhase>("idle");
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
+  const [discountPercent, setDiscountPercent] = useState(0);
+  const [payableAmount, setPayableAmount] = useState(PAYMENT_CONFIG.AMOUNT);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponMessage, setCouponMessage] = useState<string | null>(null);
+  const [couponError, setCouponError] = useState<string | null>(null);
 
   const amountLabel = useMemo(
+    () => formatAmountINR(payableAmount),
+    [payableAmount]
+  );
+  const originalAmountLabel = useMemo(
     () => formatAmountINR(PAYMENT_CONFIG.AMOUNT),
     []
   );
@@ -86,19 +98,25 @@ export default function StudentParticipationForm() {
       if (!raw) return;
       const data = JSON.parse(raw) as {
         orderId?: string;
+        accessToken?: string;
         paymentId?: string;
         status?: string;
       };
       if (data.orderId) setOrderId(data.orderId);
+      if (data.accessToken) setAccessToken(data.accessToken);
       if (data.paymentId) setPaymentId(data.paymentId);
-      if (data.status === "paid") setPaymentPhase("success");
+      // Only restore paid UI if we still have the ownership token
+      if (data.status === "paid" && data.accessToken) {
+        setPaymentPhase("success");
+      }
     } catch {
       /* ignore */
     }
   }, []);
 
-  function markPaymentSuccess(oid: string, pid: string) {
+  function markPaymentSuccess(oid: string, token: string, pid: string) {
     setOrderId(oid);
+    setAccessToken(token);
     setPaymentId(pid);
     setPaymentPhase("success");
     setIsPaying(false);
@@ -106,11 +124,56 @@ export default function StudentParticipationForm() {
       PAYMENT_SESSION_KEY,
       JSON.stringify({
         orderId: oid,
+        accessToken: token,
         paymentId: pid,
         status: "paid",
         at: Date.now(),
       })
     );
+  }
+
+  async function applyCoupon() {
+    const code = couponInput.trim();
+    if (!code) {
+      setCouponError("Enter a coupon code");
+      return;
+    }
+    setCouponBusy(true);
+    setCouponError(null);
+    setCouponMessage(null);
+    try {
+      const res = await fetch("/api/coupon/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setAppliedCoupon(null);
+        setDiscountPercent(0);
+        setPayableAmount(PAYMENT_CONFIG.AMOUNT);
+        setCouponError(data.error || "Invalid coupon");
+        return;
+      }
+      setAppliedCoupon(data.couponCode);
+      setDiscountPercent(data.discountPercent);
+      setPayableAmount(data.discountedAmount);
+      setCouponMessage(data.message || "Coupon applied");
+      setCouponInput(data.couponCode);
+    } catch {
+      setCouponError("Could not validate coupon. Try again.");
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
+  function clearCoupon() {
+    setCouponInput("");
+    setAppliedCoupon(null);
+    setDiscountPercent(0);
+    setPayableAmount(PAYMENT_CONFIG.AMOUNT);
+    setCouponMessage(null);
+    setCouponError(null);
   }
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -176,6 +239,7 @@ export default function StudentParticipationForm() {
           college: form.college.trim(),
           courseYear: form.courseYear.trim(),
           notes: form.notes.trim(),
+          couponCode: appliedCoupon || undefined,
         }),
       });
       const data = await res.json();
@@ -187,12 +251,22 @@ export default function StudentParticipationForm() {
         return;
       }
 
+      if (typeof data.amountInr === "number") {
+        setPayableAmount(data.amountInr);
+      }
+      if (typeof data.discountPercent === "number") {
+        setDiscountPercent(data.discountPercent);
+      }
+      if (data.couponCode) setAppliedCoupon(data.couponCode);
+
       setOrderId(data.orderId);
+      setAccessToken(data.accessToken);
       setPaymentPhase("awaiting");
       sessionStorage.setItem(
         PAYMENT_SESSION_KEY,
         JSON.stringify({
           orderId: data.orderId,
+          accessToken: data.accessToken,
           status: "awaiting",
           at: Date.now(),
         })
@@ -224,7 +298,7 @@ export default function StudentParticipationForm() {
           email: data.student.email,
           contact: data.student.phone,
         },
-        theme: { color: "#1fb87e" },
+        theme: { color: "#6a1b9a" },
         handler: async (response: {
           razorpay_order_id: string;
           razorpay_payment_id: string;
@@ -236,6 +310,7 @@ export default function StudentParticipationForm() {
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
                 orderId: data.orderId,
+                accessToken: data.accessToken,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
@@ -250,6 +325,7 @@ export default function StudentParticipationForm() {
             }
             markPaymentSuccess(
               data.orderId,
+              data.accessToken,
               response.razorpay_payment_id
             );
           } catch {
@@ -291,6 +367,7 @@ export default function StudentParticipationForm() {
   function handleResetPayment() {
     setPaymentPhase("idle");
     setOrderId(null);
+    setAccessToken(null);
     setPaymentId(null);
     setIsPaying(false);
     setPayError(null);
@@ -303,7 +380,7 @@ export default function StudentParticipationForm() {
 
     if (!validate()) return;
 
-    if (!paymentConfirmed) {
+    if (!paymentConfirmed || !orderId || !accessToken) {
       setSubmitError("Please complete the payment to submit the form.");
       return;
     }
@@ -319,7 +396,7 @@ export default function StudentParticipationForm() {
         college: form.college.trim(),
         courseYear: form.courseYear.trim(),
         notes: form.notes.trim(),
-        amount: PAYMENT_CONFIG.AMOUNT,
+        amount: payableAmount,
         upiId: PAYMENT_CONFIG.UPI_ID,
         paymentStatus: "paid" as const,
         paymentRef: paymentId || orderId,
@@ -329,13 +406,27 @@ export default function StudentParticipationForm() {
       saveSubmission(record);
 
       try {
-        await fetch("/api/submit", {
+        const submitRes = await fetch("/api/submit", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(record),
+          body: JSON.stringify({
+            ...record,
+            orderId,
+            accessToken,
+          }),
         });
+        const submitData = await submitRes.json().catch(() => null);
+        if (!submitRes.ok || !submitData?.ok) {
+          setSubmitError(
+            submitData?.error || "Could not confirm submission with server."
+          );
+          setIsSubmitting(false);
+          return;
+        }
       } catch {
-        /* localStorage already saved */
+        setSubmitError("Network error while submitting. Please try again.");
+        setIsSubmitting(false);
+        return;
       }
 
       sessionStorage.removeItem(PAYMENT_SESSION_KEY);
@@ -350,11 +441,11 @@ export default function StudentParticipationForm() {
 
   if (submitted) {
     return (
-      <section className="animate-fade-up mx-auto w-full max-w-lg rounded-3xl bg-white/85 p-8 shadow-soft backdrop-blur-sm sm:p-10">
-        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-mint-500/15 animate-check-pop">
+      <section className="glass-card animate-fade-up mx-auto w-full max-w-lg">
+        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-neon-purple/20 animate-check-pop shadow-glow-sm">
           <svg
             viewBox="0 0 24 24"
-            className="h-8 w-8 text-mint-600"
+            className="h-8 w-8 text-neon-pink"
             fill="none"
             stroke="currentColor"
             strokeWidth="2.5"
@@ -367,15 +458,15 @@ export default function StudentParticipationForm() {
             />
           </svg>
         </div>
-        <h2 className="font-display text-center text-2xl font-bold text-ink-900">
+        <h2 className="font-display text-center text-2xl font-bold text-white">
           Thank you!
         </h2>
-        <p className="mt-3 text-center text-ink-700/80">
+        <p className="mt-3 text-center text-white/70">
           Your participation form has been submitted successfully.
           {paymentId ? (
             <>
               {" "}
-              Payment ID: <span className="font-semibold">{paymentId}</span>
+              Payment ID: <span className="font-semibold text-neon-pink">{paymentId}</span>
             </>
           ) : null}
         </p>
@@ -400,11 +491,14 @@ export default function StudentParticipationForm() {
       className="animate-fade-up mx-auto w-full max-w-lg space-y-6"
       noValidate
     >
-      <section className="rounded-3xl bg-white/85 p-6 shadow-soft backdrop-blur-sm sm:p-8">
-        <h2 className="font-display text-lg font-bold text-ink-900">
-          Student details
+      <section className="glass-card">
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-mist-400">
+          // STUDENT DETAILS
+        </p>
+        <h2 className="mt-2 font-display text-lg font-bold text-white">
+          Your information
         </h2>
-        <p className="mt-1 text-sm text-ink-700/70">
+        <p className="mt-1 text-sm text-white/55">
           All fields marked with * are required.
         </p>
 
@@ -503,7 +597,7 @@ export default function StudentParticipationForm() {
           <div>
             <label htmlFor="notes" className="field-label">
               Additional notes{" "}
-              <span className="font-normal text-ink-700/50">(optional)</span>
+              <span className="font-normal text-white/40">(optional)</span>
             </label>
             <textarea
               id="notes"
@@ -518,27 +612,94 @@ export default function StudentParticipationForm() {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-mint-500/20 bg-gradient-to-br from-white/95 via-white/90 to-mint-500/10 p-6 shadow-soft backdrop-blur-sm sm:p-8">
+      <section className="glass-card">
+        <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-mist-400">
+          // COUPON
+        </p>
+        <h2 className="mt-2 font-display text-lg font-bold text-white">
+          Apply coupon
+        </h2>
+        <p className="mt-1 text-sm text-white/55">
+          Enter a code from the early-bird / promo offer to get a discount.
+        </p>
+        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+          <input
+            type="text"
+            className="field-input uppercase tracking-wider"
+            placeholder="COUPON CODE"
+            value={couponInput}
+            disabled={paymentConfirmed || couponBusy}
+            onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                void applyCoupon();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="rounded-full border border-neon-purple/40 bg-neon-deep/80 px-5 py-3 text-sm font-bold text-white transition hover:bg-neon-violet disabled:opacity-50"
+            disabled={paymentConfirmed || couponBusy}
+            onClick={() => void applyCoupon()}
+          >
+            {couponBusy ? "Checking…" : "Apply"}
+          </button>
+        </div>
+        {couponError ? (
+          <p className="mt-2 text-sm font-medium text-coral-500" role="alert">
+            {couponError}
+          </p>
+        ) : null}
+        {couponMessage && appliedCoupon ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200">
+            <span>
+              <strong>{appliedCoupon}</strong> — {discountPercent}% off
+            </span>
+            {!paymentConfirmed ? (
+              <button
+                type="button"
+                className="text-xs underline opacity-80 hover:opacity-100"
+                onClick={clearCoupon}
+              >
+                Remove
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      <section className="glass-card">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-bold text-ink-900">
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-mist-400">
+              // PAYMENT
+            </p>
+            <h2 className="mt-2 font-display text-lg font-bold text-white">
               Participation fee
             </h2>
-            <p className="mt-1 text-sm text-ink-700/70">
+            <p className="mt-1 text-sm text-white/55">
               Secure pay with Razorpay (UPI / cards / wallets)
             </p>
           </div>
-          <p className="font-display text-3xl font-extrabold tracking-tight text-ink-900">
-            {amountLabel}
-          </p>
+          <div className="text-right">
+            {discountPercent > 0 ? (
+              <p className="text-sm text-white/40 line-through">
+                {originalAmountLabel}
+              </p>
+            ) : null}
+            <p className="font-display text-3xl font-extrabold tracking-tight text-white">
+              {amountLabel}
+            </p>
+          </div>
         </div>
 
         {paymentConfirmed ? (
           <div
-            className="mt-5 flex items-center gap-3 rounded-2xl border border-mint-500/30 bg-mint-500/10 px-4 py-3 animate-fade-up"
+            className="mt-5 flex items-center gap-3 rounded-2xl border border-neon-purple/40 bg-neon-purple/15 px-4 py-3 animate-fade-up"
             role="status"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mint-500 text-white animate-check-pop">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neon-deep text-white animate-check-pop shadow-glow-sm">
               <svg
                 viewBox="0 0 24 24"
                 className="h-5 w-5"
@@ -555,11 +716,11 @@ export default function StudentParticipationForm() {
               </svg>
             </span>
             <div>
-              <p className="font-display font-bold text-mint-600">
+              <p className="font-display font-bold text-neon-pink">
                 Payment Successful ✅
               </p>
               {paymentId ? (
-                <p className="text-xs text-ink-700/70">ID: {paymentId}</p>
+                <p className="text-xs text-white/55">ID: {paymentId}</p>
               ) : null}
             </div>
           </div>
@@ -567,7 +728,7 @@ export default function StudentParticipationForm() {
           <>
             <button
               type="button"
-              className="btn-primary mt-5"
+              className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#5c1a2a] px-5 py-3.5 text-base font-bold text-white transition hover:bg-[#7a2438] disabled:cursor-not-allowed disabled:opacity-50"
               onClick={handlePay}
               disabled={isPaying || paymentPhase === "awaiting"}
             >
@@ -596,7 +757,7 @@ export default function StudentParticipationForm() {
                 ) : null}
                 <button
                   type="button"
-                  className="w-full text-center text-sm font-medium text-ink-700/60 underline-offset-2 hover:underline"
+                  className="w-full text-center text-sm font-medium text-white/50 underline-offset-2 hover:underline"
                   onClick={handleResetPayment}
                 >
                   Reset payment
@@ -607,22 +768,22 @@ export default function StudentParticipationForm() {
         )}
 
         {!paymentConfirmed ? (
-          <p className="mt-4 text-sm font-medium text-ink-700/70">
+          <p className="mt-4 text-sm font-medium text-white/55">
             Please complete the payment to submit the form.
           </p>
         ) : null}
       </section>
 
-      <section className="rounded-3xl bg-white/85 p-6 shadow-soft backdrop-blur-sm sm:p-8">
+      <section className="glass-card">
         {submitError ? (
-          <p className="mb-4 text-sm font-medium text-coral-600" role="alert">
+          <p className="mb-4 text-sm font-medium text-coral-500" role="alert">
             {submitError}
           </p>
         ) : null}
 
         <button
           type="submit"
-          className="btn-primary"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-neon-deep px-5 py-3.5 text-base font-bold text-white shadow-glow-sm transition hover:bg-neon-violet disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none"
           disabled={!paymentConfirmed || isSubmitting}
           aria-disabled={!paymentConfirmed || isSubmitting}
         >
@@ -637,7 +798,7 @@ export default function StudentParticipationForm() {
         </button>
 
         {!paymentConfirmed ? (
-          <p className="mt-3 text-center text-xs text-ink-700/55">
+          <p className="mt-3 text-center text-xs text-white/40">
             Submit stays disabled until Razorpay confirms payment.
           </p>
         ) : null}

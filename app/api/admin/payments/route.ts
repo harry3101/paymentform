@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthorizedAdmin } from "@/lib/admin-auth";
+import { publicPaymentView } from "@/lib/ownership";
 import { listPaymentOrders } from "@/lib/payment-store";
 
 export async function GET(request: Request) {
@@ -25,9 +26,10 @@ export async function GET(request: Request) {
     .filter((p) => p.status === "paid")
     .reduce((sum, p) => sum + p.amount, 0);
 
+  // Never expose accessToken — admin UI must not become a token oracle
   return NextResponse.json({
     ok: true,
-    payments,
+    payments: payments.map(publicPaymentView),
     summary: {
       total: payments.length,
       paid: paidCount,

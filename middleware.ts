@@ -22,7 +22,7 @@ export function middleware(request: NextRequest) {
       preflight.headers.set("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
       preflight.headers.set(
         "Access-Control-Allow-Headers",
-        "Content-Type, x-admin-secret"
+        "Content-Type, x-admin-secret, x-order-access-token"
       );
     }
     return preflight;
@@ -34,7 +34,7 @@ export function middleware(request: NextRequest) {
     response.headers.set("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
     response.headers.set(
       "Access-Control-Allow-Headers",
-      "Content-Type, x-admin-secret"
+      "Content-Type, x-admin-secret, x-order-access-token"
     );
   }
   return response;

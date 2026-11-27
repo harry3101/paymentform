@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
 import {
+  assertOrderAccess,
+  notFoundResponse,
+} from "@/lib/order-access";
+import {
+  getPaymentByOrderId,
   getPaymentByRazorpayOrderId,
   markPaymentPaid,
 } from "@/lib/payment-store";
@@ -7,8 +12,10 @@ import { verifyCheckoutSignature } from "@/lib/razorpay";
 
 /**
  * POST /api/verify-payment
- * Verifies Razorpay Checkout signature (Standard Checkout step 3).
- * HMAC-SHA256(order_id + "|" + payment_id, KEY_SECRET)
+ * Requires accessToken for the local order (object-level access).
+ * Razorpay HMAC proves payment authenticity; accessToken proves the
+ * caller is the order creator (prevents attaching a stolen receipt
+ * to probe/update arbitrary local orders).
  */
 export async function POST(request: Request) {
   try {
@@ -20,6 +27,12 @@ export async function POST(request: Request) {
       );
     }
 
+    const orderId = String(body.orderId || "").trim();
+    const accessToken = String(
+      body.accessToken ||
+        request.headers.get("x-order-access-token") ||
+        ""
+    ).trim();
     const razorpay_order_id = String(
       body.razorpay_order_id || body.order_id || ""
     ).trim();
@@ -41,6 +54,10 @@ export async function POST(request: Request) {
       );
     }
 
+    if (!accessToken) {
+      return notFoundResponse() as unknown as NextResponse;
+    }
+
     const valid = verifyCheckoutSignature({
       orderId: razorpay_order_id,
       paymentId: razorpay_payment_id,
@@ -57,16 +74,30 @@ export async function POST(request: Request) {
       );
     }
 
-    // Mark local order paid when we have one (student form flow)
-    const existing = await getPaymentByRazorpayOrderId(razorpay_order_id);
-    if (existing) {
-      await markPaymentPaid({
-        orderId: existing.orderId,
-        razorpayOrderId: razorpay_order_id,
-        paymentId: razorpay_payment_id,
-        signature: razorpay_signature,
-      });
+    const existing =
+      (orderId ? await getPaymentByOrderId(orderId) : null) ||
+      (await getPaymentByRazorpayOrderId(razorpay_order_id));
+
+    if (!existing || !assertOrderAccess(existing, accessToken)) {
+      return notFoundResponse() as unknown as NextResponse;
     }
+
+    if (
+      existing.razorpayOrderId &&
+      existing.razorpayOrderId !== razorpay_order_id
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "Order mismatch." },
+        { status: 400 }
+      );
+    }
+
+    await markPaymentPaid({
+      orderId: existing.orderId,
+      razorpayOrderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      signature: razorpay_signature,
+    });
 
     return NextResponse.json({
       ok: true,
@@ -74,7 +105,7 @@ export async function POST(request: Request) {
       message: "Payment Successful ✅",
       razorpay_order_id,
       razorpay_payment_id,
-      orderId: existing?.orderId ?? null,
+      orderId: existing.orderId,
     });
   } catch (error) {
     const message =
