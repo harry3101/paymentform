@@ -22,3 +22,13 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22.11.0"
+      # Set these in the Render dashboard (Environment) after first deploy:
+      # MOHUR_API_KEY, MOHUR_WEBHOOK_SECRET, NEXT_PUBLIC_APP_URL
+      - key: MOHUR_API_URL
+        value: https://mohur.sanjeevaniprime.com
+      - key: MOHUR_API_KEY
+        sync: false
+      - key: MOHUR_WEBHOOK_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false

@@ -1,115 +1,99 @@
 # Student Participation Form
 
-A clean, mobile-friendly registration page built with **Next.js**, **React**, and **Tailwind CSS**. Students fill in their details, pay the participation fee via a **UPI deep link**, then submit the form only after payment is confirmed.
+Mobile-friendly student registration with **Mohur** — an open-source **0% fee** UPI payment gateway ([ashusoni-eng/mohur](https://github.com/ashusoni-eng/mohur)).
+
+Money goes straight to your UPI ID. Mohur confirms payments from bank email/SMS (or test-mode simulate).
 
 ## Quick start
 
 ```bash
 npm install
+cp .env.example .env
+# edit .env → set MOHUR_API_KEY
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-## Configuration
+## 1. Set up Mohur (required)
 
-Edit payment settings in [`lib/config.ts`](lib/config.ts):
+1. Create an account at [https://mohur.sanjeevaniprime.com](https://mohur.sanjeevaniprime.com)  
+   *(or [self-host Mohur](https://github.com/ashusoni-eng/mohur))*
+2. **Configuration → UPI accounts** → add `9599566502@ptsbi` (and bank details).
+3. Connect **Gmail** (bank alerts) and/or the Android SMS app so Mohur can auto-confirm.
+4. **Developers → API keys** → create a **test** key (`mhr_test_…`).
+5. **Developers → Webhooks** → add:
+   - URL: `https://YOUR_FORM_DOMAIN/api/payment/webhook`
+   - Copy the **signing secret**
+6. **Developers → Allowed redirect domains** → add your form domain (`localhost` for local, your Render URL for prod).
 
-| Setting | Current value | Purpose |
+Put secrets in `.env`:
+
+```env
+MOHUR_API_KEY=mhr_test_...
+MOHUR_API_URL=https://mohur.sanjeevaniprime.com
+MOHUR_WEBHOOK_SECRET=whsec_...
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+On Render, set the same keys under **Environment**. Use your live Render URL for `NEXT_PUBLIC_APP_URL` and the webhook URL.
+
+## 2. Form fee settings
+
+Edit [`lib/config.ts`](lib/config.ts):
+
+| Setting | Current | Purpose |
 | --- | --- | --- |
-| `UPI_ID` | `9599566502@ptsbi` | VPA that receives student payments |
+| `UPI_ID` | `9599566502@ptsbi` | Display only (settle VPA is in Mohur) |
 | `AMOUNT` | `499` | Fee in INR |
-| `PAYEE_NAME` | `Student Participation` | Name shown in UPI apps |
-| `TRANSACTION_NOTE` | `Student Participation Fee` | UPI transaction note |
+| `PAYEE_NAME` | `Student Participation` | Payment title |
+| `TRANSACTION_NOTE` | `Student Participation Fee` | UPI note |
 
-## Payment flow (how to test)
+## Payment flow
 
-### On a phone (real UPI)
+1. Student fills the form → **Pay ₹499 with UPI**.
+2. Server creates a Mohur payment (`POST /api/payment/create`).
+3. Phone opens UPI intent / Mohur checkout QR.
+4. Mohur confirms via bank alert (or **Mark paid (Mohur test mode)** with a test key).
+5. Form polls `/api/payment/status` (+ webhook) → **Payment Successful ✅**.
+6. **Submit Form** unlocks and saves the response.
 
-1. Fill the required fields (Indian 10-digit mobile validated).
-2. Tap **Pay ₹499 with UPI** — the device opens GPay / PhonePe / Paytm / etc.
-3. Complete payment in the UPI app, then return to the browser.
-4. The page detects your return and shows **Payment Successful ✅** (Submit unlocks).
-5. Submit and see the thank-you screen.
+### Test without real money
 
-> Plain `upi://` links do **not** send a verified gateway callback. Returning to the tab is used as a client-side signal. For production, use a real payment gateway webhook.
+Use a `mhr_test_` key. After clicking Pay, use **Mark paid (Mohur test mode)** — it calls Mohur’s official `/simulate` API.
 
-### Callback / testing via URL
+## API routes
 
-```
-http://localhost:3000/?payment=success&ref=DEMO123
-http://localhost:3000/?payment=cancelled
-```
-
-### What gets stored
-
-- **sessionStorage** — in-progress / completed payment status for the current session
-- **localStorage** (`student_participation_submissions`) — submitted form + payment status
-- **`POST /api/submit`** — optional demo API that logs submissions on the server
-
-## UPI deep link format
-
-```
-upi://pay?pa=<VPA>&pn=<PayeeName>&am=<Amount>&cu=INR&tn=<Note>&tr=<TxnRef>
-```
-
-Built in [`lib/upi.ts`](lib/upi.ts) via `buildUpiDeepLink()`.
-
-## Integrating a real payment gateway later
-
-Replace the client-only UPI + “I have paid” flow with a gateway that verifies payments server-side:
-
-1. Create an order on your backend (Razorpay / PhonePe / Cashfree / PayU).
-2. Open their UPI Intent / Checkout on the device.
-3. Confirm success via **webhook** or server payment-status API.
-4. Redirect back with something like `?payment=success&ref=<order_id>` only after verification.
-5. Unlock **Submit Form** only when your API says the order is paid.
-
-Never trust the browser alone for money confirmation in production.
+| Route | Role |
+| --- | --- |
+| `GET /api/payment/config` | Public flags (gateway ready / test mode) |
+| `POST /api/payment/create` | Create Mohur payment |
+| `GET /api/payment/status` | Poll Mohur status |
+| `POST /api/payment/webhook` | Mohur signed webhooks |
+| `POST /api/payment/simulate` | Test-key simulate paid |
+| `POST /api/submit` | Save submission (verifies paid with Mohur) |
 
 ## Deploy on Render
 
-This repo includes a Blueprint file: [`render.yaml`](render.yaml).
+1. Push to GitHub (`harry3101/paymentform`).
+2. **New + → Blueprint** (or Web Service) with this repo.
+3. Build: `npm install && npm run build` · Start: `npm start`
+4. Set env vars:
+   - `MOHUR_API_KEY`
+   - `MOHUR_WEBHOOK_SECRET`
+   - `NEXT_PUBLIC_APP_URL=https://YOUR-SERVICE.onrender.com`
+   - `MOHUR_API_URL=https://mohur.sanjeevaniprime.com`
+5. In Mohur, point the webhook to `https://YOUR-SERVICE.onrender.com/api/payment/webhook`
+6. Add your Render domain under Mohur allowed redirect domains.
+7. Swap to a `mhr_live_` key when going live.
 
-### Option A — Blueprint (recommended)
-
-1. Push your code to GitHub (this repo: `harry3101/paymentform`).
-2. Go to [https://dashboard.render.com](https://dashboard.render.com) and sign in.
-3. Click **New +** → **Blueprint**.
-4. Connect the GitHub account / select the `paymentform` repository.
-5. Render reads `render.yaml` and shows the **student-participation-form** web service.
-6. Click **Apply** / **Create**.
-7. Wait for the first build to finish, then open the public URL  
-   (something like `https://student-participation-form.onrender.com`).
-
-### Option B — Manual Web Service
-
-1. **New +** → **Web Service** → select this repo.
-2. Use these settings:
-
-| Field | Value |
-| --- | --- |
-| Runtime | Node |
-| Branch | `main` |
-| Build Command | `npm install && npm run build` |
-| Start Command | `npm start` |
-| Plan | Free (or Starter) |
-| Region | Singapore (or closest to you) |
-
-3. Add env var `NODE_ENV=production` (optional but recommended).
-4. Click **Create Web Service** and wait for deploy.
-
-### After deploy
-
-- Free tier services **spin down** after idle time; the first request may take ~30–60s.
-- Auto-deploys run on every push to `main` (set in `render.yaml`).
-- UPI Pay works best when students open the live site **on their phones**.
+Free Render apps sleep when idle; first request after sleep can take ~30–60s. UPI works best on phones.
 
 ## Scripts
 
 | Command | Description |
 | --- | --- |
-| `npm run dev` | Local development server |
+| `npm run dev` | Local development |
 | `npm run build` | Production build |
 | `npm start` | Run production build |
 
@@ -117,14 +101,17 @@ This repo includes a Blueprint file: [`render.yaml`](render.yaml).
 
 ```
 app/
-  page.tsx              # Landing + form shell
-  layout.tsx            # Fonts & metadata
-  globals.css           # Theme + utilities
-  api/submit/route.ts   # Demo submit endpoint
+  page.tsx
+  api/payment/create|status|webhook|simulate|config
+  api/submit/route.ts
 components/
   StudentParticipationForm.tsx
 lib/
-  config.ts             # ← edit UPI ID & amount here
-  upi.ts                # Deep link + phone validation
-  storage.ts            # localStorage helpers
+  config.ts      # amount / display UPI
+  mohur.ts       # Mohur API client
+  paymentStore.ts
+  upi.ts
+  storage.ts
+.env.example
+render.yaml
 ```

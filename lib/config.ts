@@ -3,29 +3,25 @@
  * PAYMENT CONFIG — edit these values to customize the form
  * ============================================================
  *
- * UPI_ID (VPA): where student payments are received
- * AMOUNT: participation fee in INR
- * PAYEE_NAME: shown in the UPI app as the payee
- * TRANSACTION_NOTE: appears in the UPI payment description
+ * UPI settlement target is configured inside your Mohur account
+ * (Configuration → UPI accounts). Keep UPI_ID here in sync for display.
  *
- * Real gateway integration (later):
- * - Replace the UPI deep-link flow with Razorpay / PhonePe / Cashfree /
- *   PayU checkout and verify payment server-side via webhooks.
- * - Never trust client-side "payment success" alone in production.
- * - Store orderId + paymentId and confirm status from the gateway API.
+ * Gateway: Mohur (https://github.com/ashusoni-eng/mohur) — 0% fee.
+ * Secrets live in .env — see .env.example:
+ *   MOHUR_API_KEY, MOHUR_API_URL, MOHUR_WEBHOOK_SECRET, NEXT_PUBLIC_APP_URL
  */
 
 export const PAYMENT_CONFIG = {
-  /** UPI Virtual Payment Address — payments received here */
+  /** Display only — actual settle VPA is set in Mohur dashboard */
   UPI_ID: "9599566502@ptsbi",
 
   /** Participation fee in Indian Rupees */
   AMOUNT: 499,
 
-  /** Name shown to the student in their UPI app */
+  /** Name / title shown on the Mohur payment */
   PAYEE_NAME: "Student Participation",
 
-  /** Note / description on the UPI transaction */
+  /** Note / description on the UPI transaction (max ~50 chars for Mohur) */
   TRANSACTION_NOTE: "Student Participation Fee",
 
   /** Currency code for UPI (always INR for Indian UPI) */
