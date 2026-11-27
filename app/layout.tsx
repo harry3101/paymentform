@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
+import CookieConsent from "@/components/CookieConsent";
 import "./globals.css";
 
 const inter = Inter({
@@ -15,9 +16,16 @@ const jetbrains = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "SOC Arena — Cybersecurity Workshop & Hackathon",
+  title: "SOC Arena — Curious Rabit presents",
   description:
-    "Phase 1 career guidance workshop and Phase 2 SOC Arena Hackathon. Register now.",
+    "Phase 1 career guidance workshop and Phase 2 SOC Arena Hackathon. Presented by Curious Rabit.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico" },
+      { url: "/curious-rabit-logo.png", type: "image/png" },
+    ],
+    apple: "/curious-rabit-logo.png",
+  },
 };
 
 export const viewport: Viewport = {
@@ -35,6 +43,7 @@ export default function RootLayout({
     <html lang="en">
       <body className={`${inter.variable} ${jetbrains.variable} antialiased`}>
         {children}
+        <CookieConsent />
       </body>
     </html>
   );

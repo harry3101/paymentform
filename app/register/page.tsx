@@ -62,6 +62,15 @@ export default function RegisterPage() {
         <p className="mt-10 text-center font-mono text-[11px] text-white/30">
           // payments via Razorpay · SOC Arena
         </p>
+        <p className="mt-3 flex justify-center gap-3 text-center font-mono text-[11px]">
+          <Link href="/privacy" className="text-white/40 hover:text-white/70">
+            Privacy
+          </Link>
+          <span className="text-white/20">·</span>
+          <Link href="/cookies" className="text-white/40 hover:text-white/70">
+            Cookies
+          </Link>
+        </p>
       </div>
     </main>
   );

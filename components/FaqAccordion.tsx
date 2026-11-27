@@ -36,7 +36,7 @@ export default function FaqAccordion() {
   return (
     <section id="faqs" className="relative mx-auto w-full max-w-3xl px-4 py-24 sm:px-6">
       <div className="text-center">
-        <p className="section-kicker">// FAQS</p>
+        
         <div className="mt-4">
           <SpacedHeading text="Frequently Asked Questions" wrap="colons" />
         </div>

@@ -136,7 +136,7 @@ function formPayload(form: BannerFormState) {
 export default function AdminPage() {
   const [secret, setSecret] = useState("");
   const [authed, setAuthed] = useState(false);
-  const [tab, setTab] = useState<"payments" | "banners">("payments");
+  const [tab, setTab] = useState<"payments" | "banners" | "legal">("payments");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -147,6 +147,12 @@ export default function AdminPage() {
   const [banners, setBanners] = useState<Banner[]>([]);
   const [bannerForm, setBannerForm] = useState<BannerFormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
+
+  const [legalKey, setLegalKey] = useState<"privacy" | "cookies">("privacy");
+  const [legalTitle, setLegalTitle] = useState("");
+  const [legalBody, setLegalBody] = useState("");
+  const [legalUpdatedAt, setLegalUpdatedAt] = useState("");
+  const [legalSaving, setLegalSaving] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem(SECRET_KEY);
@@ -205,12 +211,60 @@ export default function AdminPage() {
     }
   }
 
+  async function loadLegal(key = legalKey) {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/legal`, { headers });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Failed to load legal docs");
+      }
+      const doc = data.docs?.[key];
+      if (!doc) throw new Error("Document missing");
+      setLegalTitle(doc.title || "");
+      setLegalBody(doc.body || "");
+      setLegalUpdatedAt(doc.updatedAt || "");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load legal");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveLegal(e: FormEvent) {
+    e.preventDefault();
+    setLegalSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/legal`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          key: legalKey,
+          title: legalTitle,
+          body: legalBody,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Could not save");
+      }
+      setLegalUpdatedAt(data.doc?.updatedAt || "");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setLegalSaving(false);
+    }
+  }
+
   useEffect(() => {
     if (!authed) return;
     if (tab === "payments") void loadPayments();
-    else void loadBanners();
+    else if (tab === "banners") void loadBanners();
+    else void loadLegal(legalKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authed, tab, statusFilter]);
+  }, [authed, tab, statusFilter, legalKey]);
 
   async function onLogin(e: FormEvent) {
     e.preventDefault();
@@ -316,7 +370,7 @@ export default function AdminPage() {
         <div>
           <h1>Admin panel</h1>
           <p className="muted">
-            Payments · Early bird timer / copy · Coupons
+            Payments · Banners · Privacy &amp; Cookies
           </p>
         </div>
         <div className="row">
@@ -348,11 +402,75 @@ export default function AdminPage() {
         >
           Banners / Offers
         </button>
+        <button
+          type="button"
+          className={tab === "legal" ? "active" : ""}
+          onClick={() => setTab("legal")}
+        >
+          Privacy / Cookies
+        </button>
       </div>
 
       {error ? <p className="error">{error}</p> : null}
 
-      {tab === "payments" ? (
+      {tab === "legal" ? (
+        <section className="card">
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+            <div>
+              <h2>Legal pages</h2>
+              <p className="muted">
+                Edits appear on /privacy and /cookies for visitors.
+              </p>
+            </div>
+            <div className="row">
+              <select
+                value={legalKey}
+                onChange={(e) =>
+                  setLegalKey(e.target.value as "privacy" | "cookies")
+                }
+              >
+                <option value="privacy">Privacy Policy</option>
+                <option value="cookies">Cookies Policy</option>
+              </select>
+              <button
+                className="btn secondary"
+                type="button"
+                onClick={() => loadLegal(legalKey)}
+              >
+                Refresh
+              </button>
+            </div>
+          </div>
+          <form onSubmit={saveLegal}>
+            <div className="field">
+              <label>Title</label>
+              <input
+                value={legalTitle}
+                onChange={(e) => setLegalTitle(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <label>Body (blank line = new paragraph; short lines = headings)</label>
+              <textarea
+                rows={18}
+                value={legalBody}
+                onChange={(e) => setLegalBody(e.target.value)}
+                required
+                style={{ width: "100%", fontFamily: "inherit" }}
+              />
+            </div>
+            {legalUpdatedAt ? (
+              <p className="muted" style={{ marginBottom: 12 }}>
+                Last updated: {new Date(legalUpdatedAt).toLocaleString()}
+              </p>
+            ) : null}
+            <button className="btn" type="submit" disabled={legalSaving || loading}>
+              {legalSaving ? "Saving…" : "Save legal page"}
+            </button>
+          </form>
+        </section>
+      ) : tab === "payments" ? (
         <section className="card">
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
             <div>
