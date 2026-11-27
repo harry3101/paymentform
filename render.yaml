@@ -1,4 +1,8 @@
+# Main public site + secret admin UI on Render
+# Admin URL example: https://soc-admin-12-30teext.onrender.com
+
 services:
+  # ——— Public SOC Arena site ———
   - type: web
     name: student-participation-form
     runtime: node
@@ -17,13 +21,39 @@ services:
         value: "22.11.0"
       - key: NEXT_PUBLIC_APP_URL
         sync: false
+      - key: NEXT_PUBLIC_RAZORPAY_KEY_ID
+        sync: false
       - key: RAZORPAY_KEY_ID
         sync: false
       - key: RAZORPAY_KEY_SECRET
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: ORDER_ACCESS_SECRET
+        sync: false
       - key: ADMIN_SECRET
         sync: false
+      # Must match the live admin origin (see second service)
       - key: ADMIN_ORIGIN
+        sync: false
+
+  # ——— Admin panel (obscure public URL) ———
+  - type: web
+    name: soc-admin-12-30teext
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    rootDir: admin
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22.11.0"
+      # Live main API URL, e.g. https://student-participation-form.onrender.com
+      - key: NEXT_PUBLIC_API_URL
         sync: false
