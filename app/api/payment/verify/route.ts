@@ -7,9 +7,7 @@ import {
 import { verifyCheckoutSignature } from "@/lib/razorpay";
 
 /**
- * POST /api/payment/verify
- * Verifies Razorpay Checkout success payload (HMAC signature).
- * This is the primary automatic confirmation path after UPI in Checkout.
+ * POST /api/payment/verify — student-form verify (same HMAC as /api/verify-payment).
  */
 export async function POST(request: Request) {
   try {
@@ -34,7 +32,10 @@ export async function POST(request: Request) {
 
     if (!valid) {
       return NextResponse.json(
-        { ok: false, error: "Invalid payment signature." },
+        {
+          ok: false,
+          error: "Signature mismatch. Payment not marked as paid.",
+        },
         { status: 400 }
       );
     }
@@ -69,6 +70,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
+      success: true,
       status: "paid",
       orderId: updated?.orderId,
       paymentId,

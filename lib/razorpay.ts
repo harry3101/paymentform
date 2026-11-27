@@ -1,15 +1,26 @@
 import crypto from "crypto";
+import Razorpay from "razorpay";
 import { PAYMENT_CONFIG } from "./config";
 
 /**
- * Razorpay credentials — set these in environment variables (Render / .env.local).
- * Never expose RAZORPAY_KEY_SECRET to the browser.
+ * Razorpay Standard Checkout helpers.
+ * Docs: https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/
  *
- * Dashboard: https://dashboard.razorpay.com/app/keys
- * Use Test keys while developing; Live keys in production.
+ * KEY_SECRET stays server-side only. Frontend uses NEXT_PUBLIC_RAZORPAY_KEY_ID.
  */
+
+export class RazorpayAuthError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RazorpayAuthError";
+  }
+}
+
 export function getRazorpayConfig() {
-  const keyId = process.env.RAZORPAY_KEY_ID?.trim() || "";
+  const keyId =
+    process.env.RAZORPAY_KEY_ID?.trim() ||
+    process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() ||
+    "";
   const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || "";
   const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || "";
 
@@ -21,6 +32,16 @@ export function getRazorpayConfig() {
   };
 }
 
+export function getRazorpayClient(): Razorpay {
+  const { keyId, keySecret, isConfigured } = getRazorpayConfig();
+  if (!isConfigured) {
+    throw new RazorpayAuthError(
+      "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET."
+    );
+  }
+  return new Razorpay({ key_id: keyId, key_secret: keySecret });
+}
+
 export function amountToPaise(amountInr: number = PAYMENT_CONFIG.AMOUNT): number {
   return Math.round(amountInr * 100);
 }
@@ -28,55 +49,46 @@ export function amountToPaise(amountInr: number = PAYMENT_CONFIG.AMOUNT): number
 export async function createRazorpayOrder(options: {
   receipt: string;
   amountInr?: number;
+  amountPaise?: number;
   notes?: Record<string, string>;
 }): Promise<{ id: string; amount: number; currency: string }> {
-  const { keyId, keySecret, isConfigured } = getRazorpayConfig();
-  if (!isConfigured) {
-    throw new Error(
-      "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET."
-    );
+  const amount =
+    options.amountPaise ??
+    amountToPaise(options.amountInr ?? PAYMENT_CONFIG.AMOUNT);
+
+  if (!Number.isFinite(amount) || amount < 100) {
+    throw new Error("Amount must be at least 100 paise (₹1).");
   }
 
-  const amount = amountToPaise(options.amountInr ?? PAYMENT_CONFIG.AMOUNT);
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-
-  const response = await fetch("https://api.razorpay.com/v1/orders", {
-    method: "POST",
-    headers: {
-      Authorization: `Basic ${auth}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
+  try {
+    const client = getRazorpayClient();
+    const order = await client.orders.create({
       amount,
       currency: PAYMENT_CONFIG.CURRENCY,
       receipt: options.receipt.slice(0, 40),
       notes: options.notes ?? {},
-    }),
-  });
+    });
 
-  const data = (await response.json()) as {
-    id?: string;
-    amount?: number;
-    currency?: string;
-    error?: { description?: string };
-  };
+    return {
+      id: String(order.id),
+      amount: Number(order.amount),
+      currency: String(order.currency || PAYMENT_CONFIG.CURRENCY),
+    };
+  } catch (err) {
+    const status = (err as { statusCode?: number })?.statusCode;
+    const description =
+      (err as { error?: { description?: string } })?.error?.description ||
+      (err instanceof Error ? err.message : "Failed to create Razorpay order");
 
-  if (!response.ok || !data.id) {
-    throw new Error(
-      data.error?.description || "Failed to create Razorpay order"
-    );
+    if (status === 401 || /authentication|auth/i.test(description)) {
+      throw new RazorpayAuthError(description);
+    }
+    throw new Error(description);
   }
-
-  return {
-    id: data.id,
-    amount: data.amount ?? amount,
-    currency: data.currency ?? PAYMENT_CONFIG.CURRENCY,
-  };
 }
 
 /**
- * Verifies checkout success payload using HMAC SHA256.
- * Docs: https://razorpay.com/docs/payments/server-integration/nodejs/payment-gateway/build-integration/#step-5-verify-signature
+ * HMAC-SHA256(order_id + "|" + payment_id, KEY_SECRET)
  */
 export function verifyCheckoutSignature(options: {
   orderId: string;
@@ -85,6 +97,7 @@ export function verifyCheckoutSignature(options: {
 }): boolean {
   const { keySecret, isConfigured } = getRazorpayConfig();
   if (!isConfigured) return false;
+  if (!options.orderId || !options.paymentId || !options.signature) return false;
 
   const body = `${options.orderId}|${options.paymentId}`;
   const expected = crypto
@@ -107,7 +120,7 @@ export function verifyWebhookSignature(
   signature: string
 ): boolean {
   const { webhookSecret } = getRazorpayConfig();
-  if (!webhookSecret) return false;
+  if (!webhookSecret || !signature) return false;
 
   const expected = crypto
     .createHmac("sha256", webhookSecret)
@@ -124,61 +137,27 @@ export function verifyWebhookSignature(
   }
 }
 
-/** Fetch latest order status from Razorpay API (source of truth). */
 export async function fetchRazorpayOrderStatus(
   razorpayOrderId: string
 ): Promise<"created" | "attempted" | "paid"> {
-  const { keyId, keySecret, isConfigured } = getRazorpayConfig();
-  if (!isConfigured) {
-    throw new Error("Razorpay is not configured");
-  }
-
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-  const response = await fetch(
-    `https://api.razorpay.com/v1/orders/${razorpayOrderId}`,
-    {
-      headers: { Authorization: `Basic ${auth}` },
-      cache: "no-store",
-    }
-  );
-
-  const data = (await response.json()) as {
-    status?: string;
-    error?: { description?: string };
-  };
-
-  if (!response.ok) {
-    throw new Error(data.error?.description || "Failed to fetch order status");
-  }
-
-  const status = (data.status || "created") as
+  const client = getRazorpayClient();
+  const order = await client.orders.fetch(razorpayOrderId);
+  return (String(order.status || "created") as
     | "created"
     | "attempted"
-    | "paid";
-  return status;
+    | "paid");
 }
 
-/** List payments for an order — used when polling after UPI return. */
 export async function fetchOrderPayments(razorpayOrderId: string): Promise<
   Array<{ id: string; status: string }>
 > {
-  const { keyId, keySecret, isConfigured } = getRazorpayConfig();
-  if (!isConfigured) return [];
-
-  const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-  const response = await fetch(
-    `https://api.razorpay.com/v1/orders/${razorpayOrderId}/payments`,
-    {
-      headers: { Authorization: `Basic ${auth}` },
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) return [];
-
-  const data = (await response.json()) as {
-    items?: Array<{ id: string; status: string }>;
-  };
-
-  return data.items ?? [];
+  try {
+    const client = getRazorpayClient();
+    const result = await client.orders.fetchPayments(razorpayOrderId);
+    const items = (result as { items?: Array<{ id: string; status: string }> })
+      .items;
+    return items ?? [];
+  } catch {
+    return [];
+  }
 }

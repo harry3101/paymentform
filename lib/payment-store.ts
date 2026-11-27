@@ -20,6 +20,9 @@ export interface PaymentOrder {
     fullName: string;
     email: string;
     phone: string;
+    college: string;
+    courseYear: string;
+    notes: string;
   };
   createdAt: string;
   updatedAt: string;
@@ -71,6 +74,22 @@ export async function getPaymentByRazorpayOrderId(
       (o) => o && o.razorpayOrderId === razorpayOrderId
     ) ?? null
   );
+}
+
+export async function listPaymentOrders(options?: {
+  status?: GatewayPaymentStatus;
+}): Promise<PaymentOrder[]> {
+  const store = await ensureStore();
+  const unique = new Map<string, PaymentOrder>();
+  for (const value of Object.values(store)) {
+    if (!value?.orderId) continue;
+    unique.set(value.orderId, value);
+  }
+  let list = Array.from(unique.values());
+  if (options?.status) {
+    list = list.filter((o) => o.status === options.status);
+  }
+  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function markPaymentPaid(options: {

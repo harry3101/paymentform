@@ -1,30 +1,19 @@
 /**
  * ============================================================
- * PAYMENT CONFIG — edit these values to customize the form
+ * PAYMENT CONFIG
  * ============================================================
- *
- * UPI settlement target is configured inside your Mohur account
- * (Configuration → UPI accounts). Keep UPI_ID here in sync for display.
- *
- * Gateway: Mohur (https://github.com/ashusoni-eng/mohur) — 0% fee.
- * Secrets live in .env — see .env.example:
- *   MOHUR_API_KEY, MOHUR_API_URL, MOHUR_WEBHOOK_SECRET, NEXT_PUBLIC_APP_URL
+ * Amount stays ₹1 for now. Razorpay live keys live in .env.
  */
 
 export const PAYMENT_CONFIG = {
-  /** Display only — actual settle VPA is set in Mohur dashboard */
+  /** Display / notes only — settlement is via Razorpay bank account */
   UPI_ID: "9599566502@ptsbi",
 
   /** Participation fee in Indian Rupees */
   AMOUNT: 1,
 
-  /** Name / title shown on the Mohur payment */
   PAYEE_NAME: "Student Participation",
-
-  /** Note / description on the UPI transaction (max ~50 chars for Mohur) */
   TRANSACTION_NOTE: "Student Participation Fee",
-
-  /** Currency code for UPI (always INR for Indian UPI) */
   CURRENCY: "INR",
 } as const;
 

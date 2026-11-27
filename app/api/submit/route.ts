@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
-import { getMohurPayment, isMohurConfigured } from "@/lib/mohur";
-import { getPayment } from "@/lib/paymentStore";
-
-/**
- * Accepts a form submission only after Mohur reports status === "paid".
- * Client also keeps a copy in localStorage.
- */
+import {
+  getPaymentByOrderId,
+  listPaymentOrders,
+} from "@/lib/payment-store";
 
 export async function POST(request: Request) {
   try {
@@ -19,35 +16,21 @@ export async function POST(request: Request) {
     }
 
     const paymentRef = String(body.paymentRef ?? "").trim();
-    if (!paymentRef) {
-      return NextResponse.json(
-        { ok: false, error: "Missing payment reference" },
-        { status: 400 }
-      );
+    let paid = body.paymentStatus === "paid";
+
+    if (paymentRef) {
+      const byOrder = await getPaymentByOrderId(paymentRef);
+      if (byOrder?.status === "paid") {
+        paid = true;
+      } else {
+        const all = await listPaymentOrders({ status: "paid" });
+        paid = all.some(
+          (p) => p.paymentId === paymentRef || p.orderId === paymentRef
+        );
+      }
     }
 
-    if (isMohurConfigured()) {
-      try {
-        const payment = await getMohurPayment(paymentRef);
-        if (payment.status !== "paid") {
-          return NextResponse.json(
-            {
-              ok: false,
-              error: `Payment not confirmed (status: ${payment.status})`,
-            },
-            { status: 402 }
-          );
-        }
-      } catch {
-        const cached = getPayment(paymentRef);
-        if (!cached || cached.status !== "paid") {
-          return NextResponse.json(
-            { ok: false, error: "Could not verify payment with Mohur" },
-            { status: 402 }
-          );
-        }
-      }
-    } else if (body.paymentStatus !== "paid") {
+    if (!paid) {
       return NextResponse.json(
         { ok: false, error: "Payment not confirmed" },
         { status: 402 }

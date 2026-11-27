@@ -1,9 +1,3 @@
-# Render Blueprint — Student Participation Form (Next.js)
-# Docs: https://render.com/docs/blueprint-spec
-#
-# Deploy: Dashboard → New → Blueprint → connect this repo
-# Or: create a Web Service manually using the settings below.
-
 services:
   - type: web
     name: student-participation-form
@@ -11,7 +5,6 @@ services:
     plan: free
     region: singapore
     branch: main
-    # Root is the repo root (this project). Change if the app lives in a subfolder.
     rootDir: .
     buildCommand: npm install && npm run build
     startCommand: npm start
@@ -22,13 +15,15 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22.11.0"
-      # Set these in the Render dashboard (Environment) after first deploy:
-      # MOHUR_API_KEY, MOHUR_WEBHOOK_SECRET, NEXT_PUBLIC_APP_URL
-      - key: MOHUR_API_URL
-        value: https://mohur.sanjeevaniprime.com
-      - key: MOHUR_API_KEY
-        sync: false
-      - key: MOHUR_WEBHOOK_SECRET
-        sync: false
       - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: ADMIN_SECRET
+        sync: false
+      - key: ADMIN_ORIGIN
         sync: false

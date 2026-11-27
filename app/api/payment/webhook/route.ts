@@ -1,54 +1,45 @@
 import { NextResponse } from "next/server";
-import {
-  verifyMohurWebhook,
-  type MohurWebhookEvent,
-} from "@/lib/mohur";
-import {
-  getPayment,
-  markWebhookEvent,
-  upsertPayment,
-} from "@/lib/paymentStore";
+import { markPaymentPaid } from "@/lib/payment-store";
+import { verifyWebhookSignature } from "@/lib/razorpay";
 
 /**
- * Mohur webhook receiver.
- * Configure in Mohur → Developers → Webhooks:
- *   URL: https://YOUR_DOMAIN/api/payment/webhook
- *   Events: payment.paid, payment.on_hold, payment.declined, payment.expired
+ * Razorpay webhook — enable payment.captured in dashboard.
+ * URL: https://YOUR_DOMAIN/api/payment/webhook
  */
 export async function POST(request: Request) {
   const rawBody = await request.text();
-  const signature = request.headers.get("mohur-signature");
+  const signature = request.headers.get("x-razorpay-signature") || "";
 
-  if (!verifyMohurWebhook(rawBody, signature)) {
-    console.warn("[payment/webhook] invalid signature");
+  if (!verifyWebhookSignature(rawBody, signature)) {
     return NextResponse.json({ ok: false, error: "Invalid signature" }, { status: 400 });
   }
 
-  let event: MohurWebhookEvent;
   try {
-    event = JSON.parse(rawBody) as MohurWebhookEvent;
+    const event = JSON.parse(rawBody) as {
+      event?: string;
+      payload?: {
+        payment?: {
+          entity?: {
+            id?: string;
+            order_id?: string;
+            status?: string;
+          };
+        };
+      };
+    };
+
+    if (event.event === "payment.captured") {
+      const payment = event.payload?.payment?.entity;
+      if (payment?.order_id && payment?.id) {
+        await markPaymentPaid({
+          razorpayOrderId: payment.order_id,
+          paymentId: payment.id,
+        });
+      }
+    }
+
+    return NextResponse.json({ ok: true });
   } catch {
-    return NextResponse.json({ ok: false, error: "Invalid JSON" }, { status: 400 });
+    return NextResponse.json({ ok: false, error: "Bad payload" }, { status: 400 });
   }
-
-  if (!markWebhookEvent(event.id)) {
-    return NextResponse.json({ ok: true, duplicate: true });
-  }
-
-  const payment = event.data;
-  const cached = getPayment(payment.id) || getPayment(payment.reference || "");
-
-  upsertPayment({
-    paymentId: payment.id,
-    reference: payment.reference || payment.id,
-    status: payment.status,
-    utr: payment.utr,
-    livemode: payment.livemode,
-    updatedAt: new Date().toISOString(),
-    student: cached?.student,
-  });
-
-  console.log("[payment/webhook]", event.type, payment.id, payment.status, payment.utr);
-
-  return NextResponse.json({ ok: true });
 }

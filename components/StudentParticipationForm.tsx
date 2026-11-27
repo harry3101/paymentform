@@ -1,7 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { PAYMENT_CONFIG, PAYMENT_SESSION_KEY } from "@/lib/config";
 import {
   createSubmissionId,
@@ -33,40 +32,46 @@ const INITIAL_FORM: FormState = {
   notes: "",
 };
 
-type PaymentPhase =
-  | "idle"
-  | "awaiting"
-  | "verifying"
-  | "on_hold"
-  | "success"
-  | "cancelled"
-  | "error";
+type PaymentPhase = "idle" | "awaiting" | "success" | "cancelled" | "error";
 
-type GatewayInfo = {
-  gateway: "mohur" | "none";
-  testMode: boolean;
-};
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, handler: (response: unknown) => void) => void;
+    };
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") {
+      resolve(false);
+      return;
+    }
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export default function StudentParticipationForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-
   const [form, setForm] = useState<FormState>(INITIAL_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
   const [paymentPhase, setPaymentPhase] = useState<PaymentPhase>("idle");
-  const [paymentRef, setPaymentRef] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
-  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
-  const [livemode, setLivemode] = useState(true);
   const [isPaying, setIsPaying] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSimulating, setIsSimulating] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
-  const [gateway, setGateway] = useState<GatewayInfo | null>(null);
-
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const amountLabel = useMemo(
     () => formatAmountINR(PAYMENT_CONFIG.AMOUNT),
@@ -75,136 +80,38 @@ export default function StudentParticipationForm() {
 
   const paymentConfirmed = paymentPhase === "success";
 
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  }, []);
-
-  const markPaymentSuccess = useCallback(
-    (ref: string, id?: string | null) => {
-      stopPolling();
-      setPaymentRef(ref);
-      if (id) setPaymentId(id);
-      setPaymentPhase("success");
-      setIsPaying(false);
-      sessionStorage.setItem(
-        PAYMENT_SESSION_KEY,
-        JSON.stringify({
-          paymentRef: ref,
-          paymentId: id ?? null,
-          status: "paid",
-          at: Date.now(),
-        })
-      );
-    },
-    [stopPolling]
-  );
-
-  const pollStatus = useCallback(
-    async (ref: string) => {
-      try {
-        const res = await fetch(
-          `/api/payment/status?ref=${encodeURIComponent(ref)}`,
-          { cache: "no-store" }
-        );
-        const data = await res.json();
-        if (!data.ok) return;
-
-        setPaymentId(data.paymentId ?? null);
-
-        if (data.paid || data.status === "paid") {
-          markPaymentSuccess(data.reference || ref, data.paymentId);
-          return;
-        }
-
-        if (data.status === "verifying") setPaymentPhase("verifying");
-        else if (data.status === "on_hold") setPaymentPhase("on_hold");
-        else if (data.status === "declined" || data.status === "expired") {
-          setPaymentPhase("cancelled");
-          stopPolling();
-        } else {
-          setPaymentPhase("awaiting");
-        }
-      } catch {
-        /* keep polling */
-      }
-    },
-    [markPaymentSuccess, stopPolling]
-  );
-
-  const startPolling = useCallback(
-    (ref: string) => {
-      stopPolling();
-      void pollStatus(ref);
-      pollRef.current = setInterval(() => void pollStatus(ref), 3000);
-    },
-    [pollStatus, stopPolling]
-  );
-
   useEffect(() => {
-    fetch("/api/payment/config")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.ok) {
-          setGateway({
-            gateway: data.gateway,
-            testMode: Boolean(data.testMode),
-          });
-        }
-      })
-      .catch(() => setGateway({ gateway: "none", testMode: false }));
-
-    return () => stopPolling();
-  }, [stopPolling]);
-
-  // Handle Mohur redirect / restore session
-  useEffect(() => {
-    const statusParam = searchParams.get("payment");
-    const refParam = searchParams.get("ref");
-    const paymentIdParam = searchParams.get("payment_id");
-
-    if (statusParam === "return" || paymentIdParam || statusParam === "success") {
-      const ref = refParam || paymentIdParam;
-      if (ref) {
-        setPaymentRef(ref);
-        if (paymentIdParam) setPaymentId(paymentIdParam);
-        setPaymentPhase("verifying");
-        startPolling(ref);
-      }
-      router.replace("/", { scroll: false });
-      return;
-    }
-
-    if (statusParam === "cancelled" || statusParam === "failed") {
-      setPaymentPhase("cancelled");
-      setIsPaying(false);
-      router.replace("/", { scroll: false });
-      return;
-    }
-
     try {
       const raw = sessionStorage.getItem(PAYMENT_SESSION_KEY);
       if (!raw) return;
       const data = JSON.parse(raw) as {
-        paymentRef?: string;
+        orderId?: string;
         paymentId?: string;
         status?: string;
       };
-      if (data.paymentRef) setPaymentRef(data.paymentRef);
+      if (data.orderId) setOrderId(data.orderId);
       if (data.paymentId) setPaymentId(data.paymentId);
-      if (data.status === "paid") {
-        setPaymentPhase("success");
-      } else if (data.paymentRef && data.status === "awaiting") {
-        setPaymentPhase("awaiting");
-        startPolling(data.paymentRef);
-      }
+      if (data.status === "paid") setPaymentPhase("success");
     } catch {
       /* ignore */
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
+  }, []);
+
+  function markPaymentSuccess(oid: string, pid: string) {
+    setOrderId(oid);
+    setPaymentId(pid);
+    setPaymentPhase("success");
+    setIsPaying(false);
+    sessionStorage.setItem(
+      PAYMENT_SESSION_KEY,
+      JSON.stringify({
+        orderId: oid,
+        paymentId: pid,
+        status: "paid",
+        at: Date.now(),
+      })
+    );
+  }
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -251,6 +158,14 @@ export default function StudentParticipationForm() {
     setSubmitError(null);
 
     try {
+      const ready = await loadRazorpayScript();
+      if (!ready || !window.Razorpay) {
+        setPayError("Could not load Razorpay Checkout. Check your network.");
+        setPaymentPhase("error");
+        setIsPaying(false);
+        return;
+      }
+
       const res = await fetch("/api/payment/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -263,51 +178,109 @@ export default function StudentParticipationForm() {
           notes: form.notes.trim(),
         }),
       });
-
       const data = await res.json();
 
       if (!res.ok || !data.ok) {
-        setPayError(data.error || "Could not start payment. Try again.");
+        setPayError(data.error || "Could not start payment.");
         setPaymentPhase("error");
         setIsPaying(false);
         return;
       }
 
-      setPaymentRef(data.reference);
-      setPaymentId(data.paymentId);
-      setCheckoutUrl(data.checkoutUrl);
-      setLivemode(Boolean(data.livemode));
+      setOrderId(data.orderId);
       setPaymentPhase("awaiting");
-
       sessionStorage.setItem(
         PAYMENT_SESSION_KEY,
         JSON.stringify({
-          paymentRef: data.reference,
-          paymentId: data.paymentId,
+          orderId: data.orderId,
           status: "awaiting",
           at: Date.now(),
         })
       );
 
-      startPolling(data.reference);
+      const publicKey =
+        process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
+        data.key_id ||
+        data.keyId;
 
-      /*
-       * Prefer Mohur checkout (QR + “I have paid” + bank confirm).
-       * On phones, also try upi_intent so the UPI app opens immediately.
-       */
-      const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-      if (isMobile && data.upiIntent) {
-        window.location.href = data.upiIntent;
-        // Also keep checkout available when they return
-        window.setTimeout(() => {
-          if (data.checkoutUrl) setCheckoutUrl(data.checkoutUrl);
-          setIsPaying(false);
-        }, 1200);
-      } else if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-      } else {
+      if (!publicKey) {
+        setPayError("Missing NEXT_PUBLIC_RAZORPAY_KEY_ID in environment.");
+        setPaymentPhase("error");
         setIsPaying(false);
+        return;
       }
+
+      const rzpOrderId = data.order_id || data.razorpayOrderId;
+
+      const rzp = new window.Razorpay({
+        key: publicKey,
+        amount: data.amount,
+        currency: data.currency,
+        name: PAYMENT_CONFIG.PAYEE_NAME,
+        description: PAYMENT_CONFIG.TRANSACTION_NOTE,
+        order_id: rzpOrderId,
+        prefill: {
+          name: data.student.fullName,
+          email: data.student.email,
+          contact: data.student.phone,
+        },
+        theme: { color: "#1fb87e" },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            const verifyRes = await fetch("/api/verify-payment", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                orderId: data.orderId,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok || !verifyData.ok) {
+              setPayError(verifyData.error || "Payment verification failed.");
+              setPaymentPhase("error");
+              setIsPaying(false);
+              return;
+            }
+            markPaymentSuccess(
+              data.orderId,
+              response.razorpay_payment_id
+            );
+          } catch {
+            setPayError("Verification network error.");
+            setPaymentPhase("error");
+            setIsPaying(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setIsPaying(false);
+            setPaymentPhase((prev) => {
+              if (prev === "success") return prev;
+              setPayError("Payment cancelled. You can try again.");
+              return "cancelled";
+            });
+          },
+        },
+      });
+
+      rzp.on("payment.failed", (response: unknown) => {
+        const desc =
+          (response as { error?: { description?: string } })?.error
+            ?.description || "Payment failed. Please try again.";
+        setPayError(desc);
+        setPaymentPhase("error");
+        setIsPaying(false);
+      });
+
+      rzp.open();
+      setIsPaying(false);
     } catch {
       setPayError("Network error while starting payment.");
       setPaymentPhase("error");
@@ -315,35 +288,10 @@ export default function StudentParticipationForm() {
     }
   }
 
-  async function handleSimulateTestPaid() {
-    if (!paymentRef && !paymentId) return;
-    setIsSimulating(true);
-    setPayError(null);
-    try {
-      const res = await fetch("/api/payment/simulate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ref: paymentRef || paymentId }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setPayError(data.error || "Simulate failed");
-        return;
-      }
-      markPaymentSuccess(paymentRef || data.paymentId, data.paymentId);
-    } catch {
-      setPayError("Could not simulate payment");
-    } finally {
-      setIsSimulating(false);
-    }
-  }
-
   function handleResetPayment() {
-    stopPolling();
     setPaymentPhase("idle");
-    setPaymentRef(null);
+    setOrderId(null);
     setPaymentId(null);
-    setCheckoutUrl(null);
     setIsPaying(false);
     setPayError(null);
     sessionStorage.removeItem(PAYMENT_SESSION_KEY);
@@ -374,7 +322,7 @@ export default function StudentParticipationForm() {
         amount: PAYMENT_CONFIG.AMOUNT,
         upiId: PAYMENT_CONFIG.UPI_ID,
         paymentStatus: "paid" as const,
-        paymentRef: paymentRef || paymentId,
+        paymentRef: paymentId || orderId,
         createdAt: new Date().toISOString(),
       };
 
@@ -424,10 +372,10 @@ export default function StudentParticipationForm() {
         </h2>
         <p className="mt-3 text-center text-ink-700/80">
           Your participation form has been submitted successfully.
-          {paymentRef ? (
+          {paymentId ? (
             <>
               {" "}
-              Payment ref: <span className="font-semibold">{paymentRef}</span>
+              Payment ID: <span className="font-semibold">{paymentId}</span>
             </>
           ) : null}
         </p>
@@ -444,11 +392,6 @@ export default function StudentParticipationForm() {
       </section>
     );
   }
-
-  const awaitingStatuses =
-    paymentPhase === "awaiting" ||
-    paymentPhase === "verifying" ||
-    paymentPhase === "on_hold";
 
   return (
     <form
@@ -582,32 +525,13 @@ export default function StudentParticipationForm() {
               Participation fee
             </h2>
             <p className="mt-1 text-sm text-ink-700/70">
-              Pay via Mohur UPI gateway (0% fee)
+              Secure pay with Razorpay (UPI / cards / wallets)
             </p>
           </div>
           <p className="font-display text-3xl font-extrabold tracking-tight text-ink-900">
             {amountLabel}
           </p>
         </div>
-
-        <p className="mt-4 rounded-xl bg-ink-50/80 px-3 py-2 text-xs text-ink-700/70">
-          Settles to:{" "}
-          <span className="font-semibold text-ink-800">
-            {PAYMENT_CONFIG.UPI_ID}
-          </span>
-          {gateway?.testMode ? (
-            <span className="ml-2 rounded-md bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-800">
-              TEST MODE
-            </span>
-          ) : null}
-        </p>
-
-        {gateway?.gateway === "none" ? (
-          <p className="mt-4 rounded-xl border border-coral-500/30 bg-coral-500/5 px-3 py-2 text-sm text-coral-600">
-            Mohur is not configured. Add <code className="font-mono">MOHUR_API_KEY</code>{" "}
-            in <code className="font-mono">.env</code> (see README).
-          </p>
-        ) : null}
 
         {paymentConfirmed ? (
           <div
@@ -634,8 +558,8 @@ export default function StudentParticipationForm() {
               <p className="font-display font-bold text-mint-600">
                 Payment Successful ✅
               </p>
-              {paymentRef ? (
-                <p className="text-xs text-ink-700/70">Ref: {paymentRef}</p>
+              {paymentId ? (
+                <p className="text-xs text-ink-700/70">ID: {paymentId}</p>
               ) : null}
             </div>
           </div>
@@ -645,24 +569,15 @@ export default function StudentParticipationForm() {
               type="button"
               className="btn-primary mt-5"
               onClick={handlePay}
-              disabled={
-                isPaying ||
-                awaitingStatuses ||
-                gateway?.gateway === "none"
-              }
+              disabled={isPaying || paymentPhase === "awaiting"}
             >
               {isPaying ? (
                 <>
                   <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                  Starting payment…
-                </>
-              ) : awaitingStatuses ? (
-                <>
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                  Waiting for confirmation…
+                  Starting Razorpay…
                 </>
               ) : (
-                <>Pay {amountLabel} with UPI</>
+                <>Pay {amountLabel}</>
               )}
             </button>
 
@@ -672,55 +587,19 @@ export default function StudentParticipationForm() {
               </p>
             ) : null}
 
-            {awaitingStatuses || paymentPhase === "cancelled" || paymentPhase === "error" ? (
-              <div className="mt-4 space-y-3 animate-fade-up">
+            {paymentPhase === "cancelled" || paymentPhase === "error" ? (
+              <div className="mt-4 space-y-2">
                 {paymentPhase === "cancelled" ? (
                   <p className="text-sm font-medium text-coral-600">
-                    Payment was not completed. Please try again.
-                  </p>
-                ) : paymentPhase === "verifying" ? (
-                  <p className="text-sm text-ink-700/80">
-                    Waiting for bank confirmation via Mohur…
-                  </p>
-                ) : paymentPhase === "on_hold" ? (
-                  <p className="text-sm text-ink-700/80">
-                    Payment is on hold (bank alert pending). Stay on this page —
-                    it will unlock when Mohur confirms.
-                  </p>
-                ) : paymentPhase === "awaiting" ? (
-                  <p className="text-sm text-ink-700/80">
-                    Complete UPI payment, then return here. Status updates
-                    automatically.
+                    Payment was cancelled. You can try again.
                   </p>
                 ) : null}
-
-                {checkoutUrl ? (
-                  <a href={checkoutUrl} className="btn-secondary">
-                    Open Mohur checkout / QR
-                  </a>
-                ) : null}
-
-                {/* Official Mohur test simulate — only with mhr_test_ keys */}
-                {(gateway?.testMode || livemode === false) &&
-                (paymentRef || paymentId) ? (
-                  <button
-                    type="button"
-                    className="btn-secondary border-dashed text-mint-600"
-                    onClick={handleSimulateTestPaid}
-                    disabled={isSimulating}
-                  >
-                    {isSimulating
-                      ? "Simulating…"
-                      : "Mark paid (Mohur test mode)"}
-                  </button>
-                ) : null}
-
                 <button
                   type="button"
                   className="w-full text-center text-sm font-medium text-ink-700/60 underline-offset-2 hover:underline"
                   onClick={handleResetPayment}
                 >
-                  Cancel / try again
+                  Reset payment
                 </button>
               </div>
             ) : null}
@@ -759,7 +638,7 @@ export default function StudentParticipationForm() {
 
         {!paymentConfirmed ? (
           <p className="mt-3 text-center text-xs text-ink-700/55">
-            Submit stays disabled until Mohur confirms payment.
+            Submit stays disabled until Razorpay confirms payment.
           </p>
         ) : null}
       </section>

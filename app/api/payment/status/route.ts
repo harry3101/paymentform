@@ -1,51 +1,65 @@
 import { NextResponse } from "next/server";
-import { getMohurPayment, isMohurConfigured } from "@/lib/mohur";
-import { getPayment, upsertPayment } from "@/lib/paymentStore";
+import {
+  getPaymentByOrderId,
+  getPaymentByRazorpayOrderId,
+  markPaymentPaid,
+} from "@/lib/payment-store";
+import { fetchOrderPayments, fetchRazorpayOrderStatus } from "@/lib/razorpay";
 
 export async function GET(request: Request) {
   try {
-    if (!isMohurConfigured()) {
-      return NextResponse.json(
-        { ok: false, error: "Gateway not configured" },
-        { status: 503 }
-      );
-    }
-
     const { searchParams } = new URL(request.url);
-    const ref = searchParams.get("ref") || searchParams.get("payment_id");
-    if (!ref) {
+    const orderId = searchParams.get("orderId")?.trim() || "";
+    const razorpayOrderId = searchParams.get("razorpayOrderId")?.trim() || "";
+
+    if (!orderId && !razorpayOrderId) {
       return NextResponse.json(
-        { ok: false, error: "Missing ref or payment_id" },
+        { ok: false, error: "Missing orderId" },
         { status: 400 }
       );
     }
 
-    // Prefer live Mohur lookup (source of truth)
-    const payment = await getMohurPayment(ref);
-    const cached = getPayment(ref);
+    let local =
+      (orderId ? await getPaymentByOrderId(orderId) : null) ||
+      (razorpayOrderId
+        ? await getPaymentByRazorpayOrderId(razorpayOrderId)
+        : null);
 
-    upsertPayment({
-      paymentId: payment.id,
-      reference: payment.reference || ref,
-      status: payment.status,
-      utr: payment.utr,
-      livemode: payment.livemode,
-      updatedAt: new Date().toISOString(),
-      student: cached?.student,
-    });
+    if (!local) {
+      return NextResponse.json(
+        { ok: false, error: "Order not found" },
+        { status: 404 }
+      );
+    }
+
+    if (local.status !== "paid" && local.razorpayOrderId) {
+      try {
+        const rzpStatus = await fetchRazorpayOrderStatus(local.razorpayOrderId);
+        if (rzpStatus === "paid") {
+          const payments = await fetchOrderPayments(local.razorpayOrderId);
+          const captured = payments.find((p) => p.status === "captured");
+          local =
+            (await markPaymentPaid({
+              orderId: local.orderId,
+              razorpayOrderId: local.razorpayOrderId,
+              paymentId: captured?.id || `auto_${Date.now()}`,
+            })) || local;
+        }
+      } catch {
+        /* keep local status */
+      }
+    }
 
     return NextResponse.json({
       ok: true,
-      paymentId: payment.id,
-      reference: payment.reference,
-      status: payment.status,
-      utr: payment.utr,
-      livemode: payment.livemode,
-      paid: payment.status === "paid",
+      orderId: local.orderId,
+      razorpayOrderId: local.razorpayOrderId,
+      status: local.status,
+      paid: local.status === "paid",
+      paymentId: local.paymentId,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Status lookup failed";
-    console.error("[payment/status]", message);
-    return NextResponse.json({ ok: false, error: message }, { status: 502 });
+    const message = err instanceof Error ? err.message : "Status failed";
+    return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
 }

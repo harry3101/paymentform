@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import PromoBanners from "@/components/PromoBanners";
 import StudentParticipationForm from "@/components/StudentParticipationForm";
 import { PAYMENT_CONFIG } from "@/lib/config";
 import { formatAmountINR } from "@/lib/upi";
@@ -6,7 +7,7 @@ import { formatAmountINR } from "@/lib/upi";
 export default function HomePage() {
   return (
     <main className="relative mx-auto flex min-h-dvh w-full max-w-xl flex-col px-4 py-10 sm:px-6 sm:py-14">
-      <header className="mb-8 animate-fade-up text-center sm:mb-10">
+      <header className="mb-6 animate-fade-up text-center sm:mb-8">
         <p className="mb-3 inline-flex items-center rounded-full border border-ink-200/70 bg-white/70 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-ink-700/70 backdrop-blur">
           Open registration
         </p>
@@ -18,9 +19,11 @@ export default function HomePage() {
           <span className="font-semibold text-ink-800">
             {formatAmountINR(PAYMENT_CONFIG.AMOUNT)}
           </span>{" "}
-          via UPI, then submit your registration.
+          securely, then submit your registration.
         </p>
       </header>
+
+      <PromoBanners />
 
       <Suspense
         fallback={
@@ -33,8 +36,7 @@ export default function HomePage() {
       </Suspense>
 
       <footer className="mt-10 text-center text-xs text-ink-700/45">
-        Payments go to {PAYMENT_CONFIG.UPI_ID}. Use a mobile UPI app to complete
-        payment.
+        Payments processed securely via Razorpay.
       </footer>
     </main>
   );
