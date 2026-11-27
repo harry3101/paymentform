@@ -45,13 +45,13 @@ Edit [`lib/config.ts`](lib/config.ts):
 | Setting | Current | Purpose |
 | --- | --- | --- |
 | `UPI_ID` | `9599566502@ptsbi` | Display only (settle VPA is in Mohur) |
-| `AMOUNT` | `499` | Fee in INR |
+| `AMOUNT` | `1` | Fee in INR |
 | `PAYEE_NAME` | `Student Participation` | Payment title |
 | `TRANSACTION_NOTE` | `Student Participation Fee` | UPI note |
 
 ## Payment flow
 
-1. Student fills the form → **Pay ₹499 with UPI**.
+1. Student fills the form → **Pay ₹1 with UPI**.
 2. Server creates a Mohur payment (`POST /api/payment/create`).
 3. Phone opens UPI intent / Mohur checkout QR.
 4. Mohur confirms via bank alert (or **Mark paid (Mohur test mode)** with a test key).

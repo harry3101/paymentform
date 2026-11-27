@@ -16,7 +16,7 @@ export const PAYMENT_CONFIG = {
   UPI_ID: "9599566502@ptsbi",
 
   /** Participation fee in Indian Rupees */
-  AMOUNT: 499,
+  AMOUNT: 1,
 
   /** Name / title shown on the Mohur payment */
   PAYEE_NAME: "Student Participation",
