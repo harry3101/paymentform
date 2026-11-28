@@ -9,10 +9,12 @@ import {
   markOrderSubmitted,
 } from "@/lib/payment-store";
 
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
 /**
  * Accept submission only for a paid order the caller owns (accessToken).
- * Marks submitted first. Then sends mail via Resend HTTPS (awaited with
- * timeout) so delivery is reliable on Render Free.
+ * Marks submitted first. Then sends mail via Resend HTTPS.
  */
 export async function POST(request: Request) {
   try {

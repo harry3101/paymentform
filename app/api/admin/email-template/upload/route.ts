@@ -1,10 +1,11 @@
-import { promises as fs } from "fs";
-import path from "path";
 import { NextResponse } from "next/server";
 import { isAuthorizedAdmin } from "@/lib/admin-auth";
 import { updateParticipantEmailTemplate } from "@/lib/email-template-store";
 
-const MAX_BYTES = 8 * 1024 * 1024; // 8MB
+export const runtime = "nodejs";
+export const maxDuration = 30;
+
+const MAX_BYTES = 4 * 1024 * 1024; // 4MB (safe for serverless + Mongo)
 const ALLOWED = new Set([
   "image/png",
   "image/jpeg",
@@ -13,6 +14,9 @@ const ALLOWED = new Set([
   "application/pdf",
 ]);
 
+/**
+ * Stores uploads in Mongo as data URLs / base64 — Vercel has no persistent disk.
+ */
 export async function POST(request: Request) {
   if (!isAuthorizedAdmin(request)) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
@@ -31,7 +35,7 @@ export async function POST(request: Request) {
     }
     if (file.size > MAX_BYTES) {
       return NextResponse.json(
-        { ok: false, error: "File too large (max 8MB)" },
+        { ok: false, error: "File too large (max 4MB on Vercel)" },
         { status: 400 }
       );
     }
@@ -42,43 +46,27 @@ export async function POST(request: Request) {
       );
     }
 
-    const ext =
-      file.type === "image/png"
-        ? "png"
-        : file.type === "image/jpeg"
-          ? "jpg"
-          : file.type === "image/webp"
-            ? "webp"
-            : file.type === "image/gif"
-              ? "gif"
-              : "pdf";
-
-    const safeBase = file.name
-      .replace(/\.[^.]+$/, "")
-      .replace(/[^a-zA-Z0-9_-]/g, "")
-      .slice(0, 40) || "upload";
-    const filename = `${kind}-${Date.now()}-${safeBase}.${ext}`;
-    const dir = path.join(process.cwd(), "public", "uploads", "email");
-    await fs.mkdir(dir, { recursive: true });
     const buffer = Buffer.from(await file.arrayBuffer());
-    await fs.writeFile(path.join(dir, filename), buffer);
-
-    const url = `/uploads/email/${filename}`;
+    const base64 = buffer.toString("base64");
+    const dataUrl = `data:${file.type};base64,${base64}`;
 
     if (kind === "file") {
       await updateParticipantEmailTemplate({
-        fileUrl: url,
-        fileName: file.name || filename,
+        fileUrl: dataUrl,
+        fileName: file.name || "attachment",
+        fileBase64: base64,
+        fileMimeType: file.type,
       });
     } else {
-      await updateParticipantEmailTemplate({ imageUrl: url });
+      await updateParticipantEmailTemplate({ imageUrl: dataUrl });
     }
 
     return NextResponse.json({
       ok: true,
       kind,
-      url,
-      fileName: file.name || filename,
+      url: dataUrl.slice(0, 64) + "…",
+      previewUrl: dataUrl,
+      fileName: file.name || "attachment",
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Upload failed";

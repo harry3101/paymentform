@@ -155,8 +155,25 @@ function buildParticipantContent(
 function resolveAttachment(template: ParticipantEmailTemplate):
   | { filename: string; content: Buffer; contentType?: string }
   | undefined {
+  if (template.fileBase64) {
+    return {
+      filename: template.fileName || "attachment",
+      content: Buffer.from(template.fileBase64, "base64"),
+      contentType: template.fileMimeType || undefined,
+    };
+  }
   if (!template.fileUrl) return undefined;
+  if (template.fileUrl.startsWith("data:")) {
+    const match = /^data:([^;]+);base64,([\s\S]+)$/.exec(template.fileUrl);
+    if (!match) return undefined;
+    return {
+      filename: template.fileName || "attachment",
+      content: Buffer.from(match[2]!, "base64"),
+      contentType: match[1],
+    };
+  }
   if (/^https?:\/\//i.test(template.fileUrl)) return undefined;
+  // Local disk fallback (dev only — not available on Vercel)
   const rel = template.fileUrl.replace(/^\//, "");
   const full = path.join(process.cwd(), "public", rel);
   if (!fs.existsSync(full)) return undefined;

@@ -1,5 +1,5 @@
-import { promises as fs } from "fs";
-import path from "path";
+import type { Collection } from "mongodb";
+import { getDb, isMongoConfigured } from "./mongodb";
 
 export type LegalDocKey = "privacy" | "cookies";
 
@@ -15,7 +15,7 @@ export interface LegalStore {
   cookies: LegalDoc;
 }
 
-const STORE_FILE = path.join(process.cwd(), ".data", "legal.json");
+type LegalDocRecord = LegalDoc & { _id: LegalDocKey };
 
 const DEFAULTS: LegalStore = {
   privacy: {
@@ -65,46 +65,45 @@ This cookies policy can be edited from the admin panel. Check the updated date o
   },
 };
 
-async function readStore(): Promise<LegalStore> {
-  try {
-    const raw = await fs.readFile(STORE_FILE, "utf8");
-    const parsed = JSON.parse(raw) as Partial<LegalStore>;
-    return {
-      privacy: {
-        ...DEFAULTS.privacy,
-        ...(parsed.privacy || {}),
-        title: String(parsed.privacy?.title || DEFAULTS.privacy.title),
-        body: String(parsed.privacy?.body || DEFAULTS.privacy.body),
-        updatedAt: String(
-          parsed.privacy?.updatedAt || DEFAULTS.privacy.updatedAt
-        ),
-      },
-      cookies: {
-        ...DEFAULTS.cookies,
-        ...(parsed.cookies || {}),
-        title: String(parsed.cookies?.title || DEFAULTS.cookies.title),
-        body: String(parsed.cookies?.body || DEFAULTS.cookies.body),
-        updatedAt: String(
-          parsed.cookies?.updatedAt || DEFAULTS.cookies.updatedAt
-        ),
-      },
-    };
-  } catch {
-    return structuredClone(DEFAULTS);
+async function collection(): Promise<Collection<LegalDocRecord>> {
+  if (!isMongoConfigured()) {
+    throw new Error("MONGODB_URI is required (Vercel has no persistent local disk)");
+  }
+  const db = await getDb();
+  return db.collection<LegalDocRecord>("legal_docs");
+}
+
+async function ensureDefaults(): Promise<void> {
+  const col = await collection();
+  for (const key of ["privacy", "cookies"] as LegalDocKey[]) {
+    const existing = await col.findOne({ _id: key });
+    if (!existing) {
+      await col.insertOne({ _id: key, ...DEFAULTS[key] });
+    }
   }
 }
 
-async function writeStore(data: LegalStore): Promise<void> {
-  await fs.mkdir(path.dirname(STORE_FILE), { recursive: true });
-  await fs.writeFile(STORE_FILE, JSON.stringify(data, null, 2), "utf8");
-}
-
 export async function getLegalDocs(): Promise<LegalStore> {
-  return readStore();
+  await ensureDefaults();
+  const col = await collection();
+  const privacy = await col.findOne({ _id: "privacy" });
+  const cookies = await col.findOne({ _id: "cookies" });
+  return {
+    privacy: {
+      title: privacy?.title || DEFAULTS.privacy.title,
+      body: privacy?.body || DEFAULTS.privacy.body,
+      updatedAt: privacy?.updatedAt || DEFAULTS.privacy.updatedAt,
+    },
+    cookies: {
+      title: cookies?.title || DEFAULTS.cookies.title,
+      body: cookies?.body || DEFAULTS.cookies.body,
+      updatedAt: cookies?.updatedAt || DEFAULTS.cookies.updatedAt,
+    },
+  };
 }
 
 export async function getLegalDoc(key: LegalDocKey): Promise<LegalDoc> {
-  const all = await readStore();
+  const all = await getLegalDocs();
   return all[key];
 }
 
@@ -112,18 +111,17 @@ export async function updateLegalDoc(
   key: LegalDocKey,
   patch: { title?: string; body?: string }
 ): Promise<LegalDoc> {
-  const all = await readStore();
+  const all = await getLegalDocs();
   const next: LegalDoc = {
     ...all[key],
     title:
       patch.title !== undefined
         ? String(patch.title).trim() || all[key].title
         : all[key].title,
-    body:
-      patch.body !== undefined ? String(patch.body) : all[key].body,
+    body: patch.body !== undefined ? String(patch.body) : all[key].body,
     updatedAt: new Date().toISOString(),
   };
-  all[key] = next;
-  await writeStore(all);
+  const col = await collection();
+  await col.updateOne({ _id: key }, { $set: next }, { upsert: true });
   return next;
 }

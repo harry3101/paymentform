@@ -353,11 +353,14 @@ export default function OpsPage() {
         throw new Error(data.error || "Upload failed");
       }
       if (kind === "image") {
-        setEmailForm((f) => ({ ...f, imageUrl: data.url || "" }));
+        setEmailForm((f) => ({
+          ...f,
+          imageUrl: data.previewUrl || data.url || "",
+        }));
       } else {
         setEmailForm((f) => ({
           ...f,
-          fileUrl: data.url || "",
+          fileUrl: data.previewUrl || data.url || "",
           fileName: data.fileName || file.name,
         }));
       }

@@ -1,10 +1,10 @@
-import { promises as fs } from "fs";
-import path from "path";
+import type { Collection } from "mongodb";
 import type { Banner, BannerType, PublicBanner } from "./banner-types";
+import { getDb, isMongoConfigured } from "./mongodb";
 
 export type { Banner, BannerType, PublicBanner } from "./banner-types";
 
-const STORE_FILE = path.join(process.cwd(), ".data", "banners.json");
+type BannerDoc = Banner & { _id?: string };
 
 function normalizeBanner(raw: Partial<Banner> & { id: string }): Banner {
   const discount = Number(raw.discountPercent);
@@ -34,45 +34,44 @@ function normalizeBanner(raw: Partial<Banner> & { id: string }): Banner {
 }
 
 export function toPublicBanner(banner: Banner): PublicBanner {
-  const { couponCode, discountPercent: _d, ...rest } = banner;
+  const { couponCode: _c, discountPercent: _d, ...rest } = banner;
   return {
     ...rest,
-    hasCoupon: Boolean(couponCode && banner.discountPercent > 0),
+    hasCoupon: Boolean(banner.couponCode && banner.discountPercent > 0),
   };
 }
 
-async function readAll(): Promise<Banner[]> {
-  try {
-    const raw = await fs.readFile(STORE_FILE, "utf8");
-    const data = JSON.parse(raw) as Partial<Banner>[];
-    if (!Array.isArray(data)) return [];
-    return data
-      .filter((b) => b && typeof b.id === "string")
-      .map((b) => normalizeBanner(b as Partial<Banner> & { id: string }));
-  } catch {
-    return [];
+async function collection(): Promise<Collection<BannerDoc>> {
+  if (!isMongoConfigured()) {
+    throw new Error("MONGODB_URI is required (Vercel has no persistent local disk)");
   }
+  const db = await getDb();
+  return db.collection<BannerDoc>("banners");
 }
 
-async function writeAll(banners: Banner[]): Promise<void> {
-  await fs.mkdir(path.dirname(STORE_FILE), { recursive: true });
-  await fs.writeFile(STORE_FILE, JSON.stringify(banners, null, 2), "utf8");
+function withoutMongoId(doc: BannerDoc): Banner {
+  const { _id: _drop, ...rest } = doc;
+  return normalizeBanner(rest as Banner);
 }
 
 export async function listBanners(options?: {
   activeOnly?: boolean;
 }): Promise<Banner[]> {
-  const all = await readAll();
-  const filtered = options?.activeOnly ? all.filter((b) => b.active) : all;
-  return filtered.sort(
-    (a, b) => a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)
-  );
+  const col = await collection();
+  const filter = options?.activeOnly ? { active: true } : {};
+  const docs = await col.find(filter).toArray();
+  return docs
+    .map(withoutMongoId)
+    .sort(
+      (a, b) =>
+        a.sortOrder - b.sortOrder || a.createdAt.localeCompare(b.createdAt)
+    );
 }
 
 export async function createBanner(
   input: Omit<Banner, "id" | "createdAt" | "updatedAt">
 ): Promise<Banner> {
-  const all = await readAll();
+  const col = await collection();
   const now = new Date().toISOString();
   const banner = normalizeBanner({
     ...input,
@@ -80,8 +79,7 @@ export async function createBanner(
     createdAt: now,
     updatedAt: now,
   });
-  all.push(banner);
-  await writeAll(all);
+  await col.insertOne({ ...banner });
   return banner;
 }
 
@@ -89,25 +87,23 @@ export async function updateBanner(
   id: string,
   patch: Partial<Omit<Banner, "id" | "createdAt">>
 ): Promise<Banner | null> {
-  const all = await readAll();
-  const idx = all.findIndex((b) => b.id === id);
-  if (idx < 0) return null;
-  all[idx] = normalizeBanner({
-    ...all[idx],
+  const col = await collection();
+  const existing = await col.findOne({ id });
+  if (!existing) return null;
+  const next = normalizeBanner({
+    ...withoutMongoId(existing),
     ...patch,
     id,
     updatedAt: new Date().toISOString(),
   });
-  await writeAll(all);
-  return all[idx];
+  await col.updateOne({ id }, { $set: next });
+  return next;
 }
 
 export async function deleteBanner(id: string): Promise<boolean> {
-  const all = await readAll();
-  const next = all.filter((b) => b.id !== id);
-  if (next.length === all.length) return false;
-  await writeAll(next);
-  return true;
+  const col = await collection();
+  const result = await col.deleteOne({ id });
+  return result.deletedCount > 0;
 }
 
 export async function findActiveCouponBanner(

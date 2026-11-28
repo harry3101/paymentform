@@ -14,11 +14,14 @@ export interface ParticipantEmailTemplate {
   extraLinkUrl: string;
   extraLinkLabel: string;
   footerText: string;
-  /** Optional hero image URL (absolute or site-relative) */
+  /** Optional hero image URL or data: URL */
   imageUrl: string;
-  /** Optional attachment served from /uploads/email/... */
+  /** Optional attachment path/data URL (Vercel stores as data URL in Mongo) */
   fileUrl: string;
   fileName: string;
+  /** Base64 attachment content for serverless mail (no local disk) */
+  fileBase64?: string;
+  fileMimeType?: string;
   updatedAt: string;
 }
 
@@ -64,6 +67,8 @@ function normalize(
     imageUrl: String(raw?.imageUrl ?? "").trim(),
     fileUrl: String(raw?.fileUrl ?? "").trim(),
     fileName: String(raw?.fileName ?? "").trim(),
+    fileBase64: String(raw?.fileBase64 ?? "").trim() || undefined,
+    fileMimeType: String(raw?.fileMimeType ?? "").trim() || undefined,
     updatedAt: String(raw?.updatedAt ?? d.updatedAt),
   };
 }
