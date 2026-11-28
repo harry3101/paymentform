@@ -23,6 +23,7 @@ export interface PaymentOrder {
   signature: string | null;
   student: {
     fullName: string;
+    username?: string;
     email: string;
     phone: string;
     college: string;

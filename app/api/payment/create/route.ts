@@ -33,6 +33,10 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const fullName = String(body.fullName ?? "").trim();
+    const username = String(body.username ?? "")
+      .trim()
+      .replace(/^@/, "")
+      .toLowerCase();
     const email = String(body.email ?? "").trim().toLowerCase();
     const phone = String(body.phone ?? "").trim();
     const college = String(body.college ?? "").trim();
@@ -40,9 +44,20 @@ export async function POST(request: Request) {
     const notes = String(body.notes ?? "").trim();
     const couponCode = String(body.couponCode ?? "").trim();
 
-    if (!fullName || !email || !phone || !college || !courseYear) {
+    if (!fullName || !username || !email || !phone || !college || !courseYear) {
       return NextResponse.json(
         { ok: false, error: "Missing required student fields" },
+        { status: 400 }
+      );
+    }
+
+    if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Username must be 3–24 characters (letters, numbers, underscore)",
+        },
         { status: 400 }
       );
     }
@@ -80,6 +95,7 @@ export async function POST(request: Request) {
       notes: {
         orderId,
         fullName,
+        username,
         email,
         phone: normalizeIndianPhone(phone),
         college,
@@ -101,6 +117,7 @@ export async function POST(request: Request) {
       signature: null,
       student: {
         fullName,
+        username,
         email,
         phone: normalizeIndianPhone(phone),
         college,

@@ -14,6 +14,7 @@ import {
 
 type FormState = {
   fullName: string;
+  username: string;
   email: string;
   phone: string;
   college: string;
@@ -25,6 +26,7 @@ type FormErrors = Partial<Record<keyof FormState, string>>;
 
 const INITIAL_FORM: FormState = {
   fullName: "",
+  username: "",
   email: "",
   phone: "",
   college: "",
@@ -201,6 +203,13 @@ export default function StudentParticipationForm() {
     const next: FormErrors = {};
 
     if (!form.fullName.trim()) next.fullName = "Full name is required.";
+    const username = form.username.trim().replace(/^@/, "").toLowerCase();
+    if (!username) {
+      next.username = "Username is required.";
+    } else if (!/^[a-z0-9_]{3,24}$/.test(username)) {
+      next.username =
+        "Use 3–24 characters: letters, numbers, or underscore only.";
+    }
     if (!form.email.trim()) {
       next.email = "Email is required.";
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
@@ -244,6 +253,7 @@ export default function StudentParticipationForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName: form.fullName.trim(),
+          username: form.username.trim().replace(/^@/, "").toLowerCase(),
           email: form.email.trim(),
           phone: form.phone.trim(),
           college: form.college.trim(),
@@ -405,6 +415,7 @@ export default function StudentParticipationForm() {
       const record = {
         id: createSubmissionId(),
         fullName: form.fullName.trim(),
+        username: form.username.trim().replace(/^@/, "").toLowerCase(),
         email: form.email.trim().toLowerCase(),
         phone: normalizeIndianPhone(form.phone),
         college: form.college.trim(),
@@ -546,6 +557,34 @@ export default function StudentParticipationForm() {
             {errors.fullName ? (
               <p className="field-error">{errors.fullName}</p>
             ) : null}
+          </div>
+
+          <div>
+            <label htmlFor="username" className="field-label">
+              Username *
+            </label>
+            <input
+              id="username"
+              name="username"
+              type="text"
+              autoComplete="username"
+              className="field-input"
+              placeholder="e.g. ananya_sharma"
+              value={form.username}
+              onChange={(e) =>
+                updateField(
+                  "username",
+                  e.target.value.replace(/\s+/g, "").toLowerCase()
+                )
+              }
+            />
+            {errors.username ? (
+              <p className="field-error">{errors.username}</p>
+            ) : (
+              <p className="mt-1.5 text-xs text-white/45">
+                3–24 characters · letters, numbers, underscore
+              </p>
+            )}
           </div>
 
           <div>

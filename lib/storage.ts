@@ -5,6 +5,7 @@ export type PaymentStatus = "pending" | "paid" | "failed";
 export interface SubmissionRecord {
   id: string;
   fullName: string;
+  username: string;
   email: string;
   phone: string;
   college: string;

@@ -14,6 +14,7 @@ type Payment = {
   submitted?: boolean;
   student: {
     fullName: string;
+    username?: string;
     email: string;
     phone: string;
     college: string;
@@ -858,6 +859,9 @@ export default function OpsPage() {
                     </td>
                     <td>
                       <strong>{p.student.fullName}</strong>
+                      {p.student.username ? (
+                        <div className="muted">@{p.student.username}</div>
+                      ) : null}
                       <div className="muted">{p.student.email}</div>
                       <div className="muted">{p.student.phone}</div>
                     </td>

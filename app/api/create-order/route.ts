@@ -68,6 +68,10 @@ export async function POST(request: Request) {
       signature: null,
       student: {
         fullName: String(body.fullName || "").trim(),
+        username: String(body.username || "")
+          .trim()
+          .replace(/^@/, "")
+          .toLowerCase(),
         email: String(body.email || "").trim().toLowerCase(),
         phone: String(body.phone || "").trim(),
         college: String(body.college || "").trim(),

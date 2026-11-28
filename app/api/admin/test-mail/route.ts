@@ -36,6 +36,7 @@ export async function POST(request: Request) {
       signature: null,
       student: {
         fullName: "Test Participant",
+        username: "test_user",
         email: to,
         phone: "9599566502",
         college: "Test College",
