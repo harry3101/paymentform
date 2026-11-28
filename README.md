@@ -17,14 +17,18 @@ RAZORPAY_KEY_ID=rzp_live_...
 RAZORPAY_KEY_SECRET=...
 ADMIN_SECRET=your-strong-secret
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+MONGODB_URI=mongodb+srv://USER:PASS@cluster0.xxxxx.mongodb.net/
+MONGODB_DB=soc_arena
 ```
 
 - Site: http://localhost:3000  
 - Console: http://localhost:3000/12-30teext (login with `ADMIN_SECRET`)
 
+Participants are stored in MongoDB (`participants` collection) with a unique 8–9 character `participantId`.
+
 ## Console features
 
-1. **Payments** — paid / pending confirmations  
+1. **Payments** — MongoDB participant records + IDs  
 2. **Banners** — Early Bird timer, copy, coupons  
 3. **Privacy / Cookies** — editable legal pages  
 

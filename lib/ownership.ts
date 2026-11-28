@@ -12,10 +12,10 @@ import {
 /**
  * Centralized object-level access for payment orders.
  *
- * This codebase uses a file JSON store (not Mongoose) and anonymous
- * checkout (no user session). Ownership is proven by an HMAC
- * accessToken issued only at order creation — equivalent to
- * assertOwned(doc, userId) in a session-based multi-tenant app.
+ * Participants live in MongoDB Atlas. Checkout is anonymous (no user
+ * session). Ownership is proven by an HMAC accessToken issued only at
+ * order creation — equivalent to assertOwned(doc, userId) in a
+ * session-based multi-tenant app.
  */
 
 export { assertOrderAccess, createOrderAccessToken, notFoundResponse };

@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 type Payment = {
+  participantId?: string;
   orderId: string;
   razorpayOrderId: string | null;
   amount: number;
@@ -10,6 +11,7 @@ type Payment = {
   paymentId: string | null;
   couponCode?: string | null;
   discountPercent?: number;
+  submitted?: boolean;
   student: {
     fullName: string;
     email: string;
@@ -132,7 +134,9 @@ function formPayload(form: BannerFormState) {
 export default function OpsPage() {
   const [secret, setSecret] = useState("");
   const [authed, setAuthed] = useState(false);
-  const [tab, setTab] = useState<"payments" | "banners" | "legal">("payments");
+  const [tab, setTab] = useState<"payments" | "banners" | "legal" | "email">(
+    "payments"
+  );
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -149,6 +153,24 @@ export default function OpsPage() {
   const [legalBody, setLegalBody] = useState("");
   const [legalUpdatedAt, setLegalUpdatedAt] = useState("");
   const [legalSaving, setLegalSaving] = useState(false);
+
+  const [emailForm, setEmailForm] = useState({
+    subject: "",
+    thankYouMessage: "",
+    showPaymentReceipt: true,
+    receiptTitle: "Payment receipt",
+    whatsappUrl: "",
+    whatsappLabel: "",
+    extraLinkUrl: "",
+    extraLinkLabel: "",
+    footerText: "",
+    imageUrl: "",
+    fileUrl: "",
+    fileName: "",
+    updatedAt: "",
+  });
+  const [emailSaving, setEmailSaving] = useState(false);
+  const [emailUploading, setEmailUploading] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem(SECRET_KEY);
@@ -254,11 +276,103 @@ export default function OpsPage() {
     }
   }
 
+  async function loadEmailTemplate() {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/email-template`, { headers });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Failed to load email template");
+      }
+      const t = data.template || {};
+      setEmailForm({
+        subject: t.subject || "",
+        thankYouMessage: t.thankYouMessage || "",
+        showPaymentReceipt: t.showPaymentReceipt !== false,
+        receiptTitle: t.receiptTitle || "Payment receipt",
+        whatsappUrl: t.whatsappUrl || "",
+        whatsappLabel: t.whatsappLabel || "",
+        extraLinkUrl: t.extraLinkUrl || "",
+        extraLinkLabel: t.extraLinkLabel || "",
+        footerText: t.footerText || "",
+        imageUrl: t.imageUrl || "",
+        fileUrl: t.fileUrl || "",
+        fileName: t.fileName || "",
+        updatedAt: t.updatedAt || "",
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load email");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveEmailTemplate(e: FormEvent) {
+    e.preventDefault();
+    setEmailSaving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/admin/email-template`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify(emailForm),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Could not save email template");
+      }
+      const t = data.template || {};
+      setEmailForm((f) => ({ ...f, ...t, updatedAt: t.updatedAt || f.updatedAt }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Save failed");
+    } finally {
+      setEmailSaving(false);
+    }
+  }
+
+  async function uploadEmailAsset(
+    kind: "image" | "file",
+    file: File | null | undefined
+  ) {
+    if (!file) return;
+    setEmailUploading(true);
+    setError(null);
+    try {
+      const fd = new FormData();
+      fd.append("kind", kind);
+      fd.append("file", file);
+      const res = await fetch(`/api/admin/email-template/upload`, {
+        method: "POST",
+        headers: { "x-admin-secret": secret },
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Upload failed");
+      }
+      if (kind === "image") {
+        setEmailForm((f) => ({ ...f, imageUrl: data.url || "" }));
+      } else {
+        setEmailForm((f) => ({
+          ...f,
+          fileUrl: data.url || "",
+          fileName: data.fileName || file.name,
+        }));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setEmailUploading(false);
+    }
+  }
+
   useEffect(() => {
     if (!authed) return;
     if (tab === "payments") void loadPayments();
     else if (tab === "banners") void loadBanners();
-    else void loadLegal(legalKey);
+    else if (tab === "legal") void loadLegal(legalKey);
+    else void loadEmailTemplate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed, tab, statusFilter, legalKey]);
 
@@ -361,7 +475,7 @@ export default function OpsPage() {
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 18 }}>
         <div>
           <h1>Console</h1>
-          <p className="muted">Payments · Banners · Privacy &amp; Cookies</p>
+          <p className="muted">Payments · Banners · Email · Privacy &amp; Cookies</p>
         </div>
         <div className="row">
           <button
@@ -394,6 +508,13 @@ export default function OpsPage() {
         </button>
         <button
           type="button"
+          className={tab === "email" ? "active" : ""}
+          onClick={() => setTab("email")}
+        >
+          Participant email
+        </button>
+        <button
+          type="button"
           className={tab === "legal" ? "active" : ""}
           onClick={() => setTab("legal")}
         >
@@ -403,7 +524,230 @@ export default function OpsPage() {
 
       {error ? <p className="error">{error}</p> : null}
 
-      {tab === "legal" ? (
+      {tab === "email" ? (
+        <section className="card">
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
+            <div>
+              <h2>Participant email</h2>
+              <p className="muted">
+                Sent on Submit: thank-you + payment receipt + WhatsApp/link.
+                No participant ID in student mail. Use {"{{name}}"}, {"{{amount}}"}, {"{{paymentId}}"}.
+              </p>
+            </div>
+            <button
+              className="btn secondary"
+              type="button"
+              onClick={() => loadEmailTemplate()}
+            >
+              Refresh
+            </button>
+          </div>
+          <form onSubmit={saveEmailTemplate}>
+            <div className="field">
+              <label>Subject</label>
+              <input
+                value={emailForm.subject}
+                onChange={(e) =>
+                  setEmailForm((f) => ({ ...f, subject: e.target.value }))
+                }
+                required
+              />
+            </div>
+            <div className="field">
+              <label>Thank-you message</label>
+              <textarea
+                rows={6}
+                value={emailForm.thankYouMessage}
+                onChange={(e) =>
+                  setEmailForm((f) => ({
+                    ...f,
+                    thankYouMessage: e.target.value,
+                  }))
+                }
+                required
+                style={{ width: "100%", fontFamily: "inherit" }}
+              />
+            </div>
+            <div className="field">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={emailForm.showPaymentReceipt}
+                  onChange={(e) =>
+                    setEmailForm((f) => ({
+                      ...f,
+                      showPaymentReceipt: e.target.checked,
+                    }))
+                  }
+                />{" "}
+                Include payment receipt
+              </label>
+            </div>
+            <div className="field">
+              <label>Receipt title</label>
+              <input
+                value={emailForm.receiptTitle}
+                onChange={(e) =>
+                  setEmailForm((f) => ({ ...f, receiptTitle: e.target.value }))
+                }
+              />
+            </div>
+            <div className="row">
+              <div className="field" style={{ flex: 1 }}>
+                <label>WhatsApp community URL</label>
+                <input
+                  value={emailForm.whatsappUrl}
+                  onChange={(e) =>
+                    setEmailForm((f) => ({ ...f, whatsappUrl: e.target.value }))
+                  }
+                  placeholder="https://chat.whatsapp.com/..."
+                />
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label>WhatsApp button label</label>
+                <input
+                  value={emailForm.whatsappLabel}
+                  onChange={(e) =>
+                    setEmailForm((f) => ({
+                      ...f,
+                      whatsappLabel: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <div className="row">
+              <div className="field" style={{ flex: 1 }}>
+                <label>Extra link URL (optional)</label>
+                <input
+                  value={emailForm.extraLinkUrl}
+                  onChange={(e) =>
+                    setEmailForm((f) => ({
+                      ...f,
+                      extraLinkUrl: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+              <div className="field" style={{ flex: 1 }}>
+                <label>Extra link label</label>
+                <input
+                  value={emailForm.extraLinkLabel}
+                  onChange={(e) =>
+                    setEmailForm((f) => ({
+                      ...f,
+                      extraLinkLabel: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label>Footer text</label>
+              <input
+                value={emailForm.footerText}
+                onChange={(e) =>
+                  setEmailForm((f) => ({ ...f, footerText: e.target.value }))
+                }
+              />
+            </div>
+            <div className="field">
+              <label>Image URL (optional) or upload</label>
+              <input
+                value={emailForm.imageUrl}
+                onChange={(e) =>
+                  setEmailForm((f) => ({ ...f, imageUrl: e.target.value }))
+                }
+                placeholder="/uploads/email/... or https://..."
+              />
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                style={{ marginTop: 8 }}
+                onChange={(e) =>
+                  uploadEmailAsset("image", e.target.files?.[0])
+                }
+              />
+              {emailForm.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={emailForm.imageUrl}
+                  alt="Email hero preview"
+                  style={{
+                    marginTop: 10,
+                    maxWidth: 280,
+                    borderRadius: 10,
+                    border: "1px solid var(--ops-line)",
+                  }}
+                />
+              ) : null}
+            </div>
+            <div className="field">
+              <label>Attachment file (optional PDF/image)</label>
+              <input
+                value={emailForm.fileUrl}
+                onChange={(e) =>
+                  setEmailForm((f) => ({ ...f, fileUrl: e.target.value }))
+                }
+                placeholder="/uploads/email/..."
+              />
+              <input
+                type="file"
+                accept="application/pdf,image/png,image/jpeg,image/webp,image/gif"
+                style={{ marginTop: 8 }}
+                onChange={(e) => uploadEmailAsset("file", e.target.files?.[0])}
+              />
+              {emailForm.fileUrl ? (
+                <p className="muted" style={{ marginTop: 6 }}>
+                  Attached: {emailForm.fileName || emailForm.fileUrl}
+                  {" · "}
+                  <button
+                    type="button"
+                    className="btn secondary"
+                    onClick={() =>
+                      setEmailForm((f) => ({
+                        ...f,
+                        fileUrl: "",
+                        fileName: "",
+                      }))
+                    }
+                  >
+                    Clear file
+                  </button>
+                </p>
+              ) : null}
+            </div>
+            {emailForm.updatedAt ? (
+              <p className="muted" style={{ marginBottom: 12 }}>
+                Last updated: {new Date(emailForm.updatedAt).toLocaleString()}
+              </p>
+            ) : null}
+            <div className="row">
+              <button
+                className="btn"
+                type="submit"
+                disabled={emailSaving || emailUploading || loading}
+              >
+                {emailSaving
+                  ? "Saving…"
+                  : emailUploading
+                    ? "Uploading…"
+                    : "Save email template"}
+              </button>
+              <button
+                className="btn secondary"
+                type="button"
+                disabled={emailUploading}
+                onClick={() =>
+                  setEmailForm((f) => ({ ...f, imageUrl: "" }))
+                }
+              >
+                Clear image
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : tab === "legal" ? (
         <section className="card">
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
             <div>
@@ -491,6 +835,7 @@ export default function OpsPage() {
             <table className="table">
               <thead>
                 <tr>
+                  <th>Participant ID</th>
                   <th>Student</th>
                   <th>College</th>
                   <th>Amount</th>
@@ -503,6 +848,14 @@ export default function OpsPage() {
               <tbody>
                 {payments.map((p) => (
                   <tr key={p.orderId}>
+                    <td>
+                      <code style={{ fontWeight: 800, letterSpacing: "0.04em" }}>
+                        {p.participantId || "—"}
+                      </code>
+                      {p.submitted ? (
+                        <div className="muted">Submitted</div>
+                      ) : null}
+                    </td>
                     <td>
                       <strong>{p.student.fullName}</strong>
                       <div className="muted">{p.student.email}</div>
@@ -538,8 +891,8 @@ export default function OpsPage() {
                 ))}
                 {!payments.length ? (
                   <tr>
-                    <td colSpan={7} className="muted">
-                      No payments yet.
+                    <td colSpan={8} className="muted">
+                      No participants in MongoDB yet.
                     </td>
                   </tr>
                 ) : null}

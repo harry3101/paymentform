@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       );
     }
 
-    await markPaymentPaid({
+    const updated = await markPaymentPaid({
       orderId: existing.orderId,
       razorpayOrderId: razorpay_order_id,
       paymentId: razorpay_payment_id,
@@ -106,6 +106,7 @@ export async function POST(request: Request) {
       razorpay_order_id,
       razorpay_payment_id,
       orderId: existing.orderId,
+      participantId: updated?.participantId || existing.participantId,
     });
   } catch (error) {
     const message =

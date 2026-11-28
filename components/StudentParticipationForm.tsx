@@ -66,6 +66,7 @@ export default function StudentParticipationForm() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [paymentPhase, setPaymentPhase] = useState<PaymentPhase>("idle");
   const [orderId, setOrderId] = useState<string | null>(null);
+  const [participantId, setParticipantId] = useState<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [paymentId, setPaymentId] = useState<string | null>(null);
   const [isPaying, setIsPaying] = useState(false);
@@ -98,11 +99,13 @@ export default function StudentParticipationForm() {
       if (!raw) return;
       const data = JSON.parse(raw) as {
         orderId?: string;
+        participantId?: string;
         accessToken?: string;
         paymentId?: string;
         status?: string;
       };
       if (data.orderId) setOrderId(data.orderId);
+      if (data.participantId) setParticipantId(data.participantId);
       if (data.accessToken) setAccessToken(data.accessToken);
       if (data.paymentId) setPaymentId(data.paymentId);
       // Only restore paid UI if we still have the ownership token
@@ -114,16 +117,23 @@ export default function StudentParticipationForm() {
     }
   }, []);
 
-  function markPaymentSuccess(oid: string, token: string, pid: string) {
+  function markPaymentSuccess(
+    oid: string,
+    token: string,
+    pid: string,
+    partId?: string | null
+  ) {
     setOrderId(oid);
     setAccessToken(token);
     setPaymentId(pid);
+    if (partId) setParticipantId(partId);
     setPaymentPhase("success");
     setIsPaying(false);
     sessionStorage.setItem(
       PAYMENT_SESSION_KEY,
       JSON.stringify({
         orderId: oid,
+        participantId: partId || participantId,
         accessToken: token,
         paymentId: pid,
         status: "paid",
@@ -260,12 +270,14 @@ export default function StudentParticipationForm() {
       if (data.couponCode) setAppliedCoupon(data.couponCode);
 
       setOrderId(data.orderId);
+      if (data.participantId) setParticipantId(data.participantId);
       setAccessToken(data.accessToken);
       setPaymentPhase("awaiting");
       sessionStorage.setItem(
         PAYMENT_SESSION_KEY,
         JSON.stringify({
           orderId: data.orderId,
+          participantId: data.participantId || null,
           accessToken: data.accessToken,
           status: "awaiting",
           at: Date.now(),
@@ -326,7 +338,8 @@ export default function StudentParticipationForm() {
             markPaymentSuccess(
               data.orderId,
               data.accessToken,
-              response.razorpay_payment_id
+              response.razorpay_payment_id,
+              verifyData.participantId || data.participantId
             );
           } catch {
             setPayError("Verification network error.");
@@ -367,6 +380,7 @@ export default function StudentParticipationForm() {
   function handleResetPayment() {
     setPaymentPhase("idle");
     setOrderId(null);
+    setParticipantId(null);
     setAccessToken(null);
     setPaymentId(null);
     setIsPaying(false);
@@ -423,6 +437,9 @@ export default function StudentParticipationForm() {
           setIsSubmitting(false);
           return;
         }
+        if (submitData.participantId) {
+          setParticipantId(submitData.participantId);
+        }
       } catch {
         setSubmitError("Network error while submitting. Please try again.");
         setIsSubmitting(false);
@@ -463,13 +480,21 @@ export default function StudentParticipationForm() {
         </h2>
         <p className="mt-3 text-center text-white/70">
           Your participation form has been submitted successfully.
-          {paymentId ? (
-            <>
-              {" "}
-              Payment ID: <span className="font-semibold text-neon-pink">{paymentId}</span>
-            </>
-          ) : null}
+          A thank-you email with your payment receipt and WhatsApp community link has been sent.
         </p>
+        {participantId ? (
+          <p className="mt-4 text-center text-sm text-white/80">
+            Participant ID:{" "}
+            <span className="font-mono text-lg font-bold tracking-wider text-neon-pink">
+              {participantId}
+            </span>
+          </p>
+        ) : null}
+        {paymentId ? (
+          <p className="mt-2 text-center text-xs text-white/50">
+            Payment ID: {paymentId}
+          </p>
+        ) : null}
         <button
           type="button"
           className="btn-secondary mt-8"

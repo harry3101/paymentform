@@ -35,6 +35,10 @@ yarn-error.log*
 # local data stores
 .data/
 
+# uploaded email assets (keep folder)
+/public/uploads/email/*
+!/public/uploads/email/.gitkeep
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

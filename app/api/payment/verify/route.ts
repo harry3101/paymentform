@@ -81,6 +81,7 @@ export async function POST(request: Request) {
       success: true,
       status: "paid",
       orderId: updated?.orderId,
+      participantId: updated?.participantId,
       paymentId,
       message: "Payment Successful ✅",
     });

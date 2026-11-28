@@ -3,8 +3,7 @@ import { PAYMENT_CONFIG } from "@/lib/config";
 import { createOrderAccessToken } from "@/lib/order-access";
 import {
   createLocalOrderId,
-  savePaymentOrder,
-  type PaymentOrder,
+  createPaymentOrder,
 } from "@/lib/payment-store";
 import { quoteAmount } from "@/lib/pricing";
 import {
@@ -90,7 +89,7 @@ export async function POST(request: Request) {
     });
 
     const now = new Date().toISOString();
-    const record: PaymentOrder = {
+    const record = await createPaymentOrder({
       orderId,
       accessToken,
       razorpayOrderId: rzpOrder.id,
@@ -114,13 +113,12 @@ export async function POST(request: Request) {
       createdAt: now,
       updatedAt: now,
       paidAt: null,
-    };
-
-    await savePaymentOrder(record);
+    });
 
     return NextResponse.json({
       ok: true,
       orderId,
+      participantId: record.participantId,
       accessToken,
       order_id: rzpOrder.id,
       razorpayOrderId: rzpOrder.id,

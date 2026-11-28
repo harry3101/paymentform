@@ -34,3 +34,26 @@ services:
         sync: false
       - key: ADMIN_SECRET
         sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: soc_arena
+      - key: SMTP_HOST
+        value: smtpout.secureserver.net
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURE
+        value: "true"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SMTP_REPLY_TO
+        sync: false
+      - key: ADMIN_NOTIFY_EMAIL
+        sync: false
+      - key: MAIL_EVENT_NAME
+        value: SOC Arena
+

@@ -4,8 +4,7 @@ import { isAuthorizedAdmin } from "@/lib/admin-auth";
 import { createOrderAccessToken } from "@/lib/order-access";
 import {
   createLocalOrderId,
-  savePaymentOrder,
-  type PaymentOrder,
+  createPaymentOrder,
 } from "@/lib/payment-store";
 import {
   amountToPaise,
@@ -58,7 +57,7 @@ export async function POST(request: Request) {
     });
 
     const now = new Date().toISOString();
-    const record: PaymentOrder = {
+    const record = await createPaymentOrder({
       orderId,
       accessToken,
       razorpayOrderId: order.id,
@@ -79,13 +78,13 @@ export async function POST(request: Request) {
       createdAt: now,
       updatedAt: now,
       paidAt: null,
-    };
-    await savePaymentOrder(record);
+    });
 
     return NextResponse.json({
       ok: true,
       order_id: order.id,
       orderId,
+      participantId: record.participantId,
       accessToken,
       amount: order.amount,
       currency: order.currency,

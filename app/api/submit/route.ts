@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { sendParticipantConfirmationEmail } from "@/lib/mail";
 import { assertOrderAccess, notFoundResponse } from "@/lib/order-access";
 import {
   getPaymentByOrderId,
@@ -7,7 +8,7 @@ import {
 
 /**
  * Accept submission only for a paid order the caller owns (accessToken).
- * Never trust client paymentStatus. Never allow reusing another student's paymentId.
+ * On success: mark submitted + email unique participantId via GoDaddy SMTP.
  */
 export async function POST(request: Request) {
   try {
@@ -49,7 +50,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Bind submission identity to the paid order's student record
     const email = String(body.email).trim().toLowerCase();
     if (order.student.email && order.student.email !== email) {
       return NextResponse.json(
@@ -58,23 +58,32 @@ export async function POST(request: Request) {
       );
     }
 
-    await markOrderSubmitted(order.orderId);
+    const updated = await markOrderSubmitted(order.orderId);
+    const finalOrder = updated || order;
+    const participantId = finalOrder.participantId;
+
+    const mail = await sendParticipantConfirmationEmail(finalOrder);
+    if (!mail.sent) {
+      console.warn("[submission] email not sent:", mail.error);
+    }
 
     console.log("[submission]", {
-      id: body.id,
+      participantId,
       orderId: order.orderId,
       fullName: order.student.fullName,
       email: order.student.email,
       amount: order.amount,
       paymentId: order.paymentId,
+      emailSent: mail.sent,
       at: new Date().toISOString(),
     });
 
     return NextResponse.json({
       ok: true,
       message: "Submission received",
-      id: body.id,
+      participantId,
       orderId: order.orderId,
+      emailSent: mail.sent,
     });
   } catch {
     return NextResponse.json(

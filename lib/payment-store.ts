@@ -1,5 +1,6 @@
-import { promises as fs } from "fs";
-import path from "path";
+import type { Collection, Filter } from "mongodb";
+import { getDb, isMongoConfigured } from "./mongodb";
+import { generateParticipantId } from "./participant-id";
 
 export type GatewayPaymentStatus =
   | "created"
@@ -9,6 +10,8 @@ export type GatewayPaymentStatus =
   | "expired";
 
 export interface PaymentOrder {
+  /** Unique public participant id (8–9 chars) */
+  participantId: string;
   orderId: string;
   /** HMAC token issued at create — required for status/submit access */
   accessToken: string;
@@ -35,67 +38,139 @@ export interface PaymentOrder {
   paidAt: string | null;
 }
 
-const STORE_FILE = path.join(process.cwd(), ".data", "payments.json");
+type ParticipantDoc = PaymentOrder & { _id?: unknown };
 
-type StoreShape = Record<string, PaymentOrder>;
+const COLLECTION = "participants";
 
-async function ensureStore(): Promise<StoreShape> {
-  try {
-    const raw = await fs.readFile(STORE_FILE, "utf8");
-    return JSON.parse(raw) as StoreShape;
-  } catch {
-    return {};
+let indexesReady = false;
+
+async function participants(): Promise<Collection<ParticipantDoc>> {
+  if (!isMongoConfigured()) {
+    throw new Error(
+      "MONGODB_URI is not set. Add your MongoDB Atlas connection string to .env"
+    );
   }
+  const db = await getDb();
+  const col = db.collection<ParticipantDoc>(COLLECTION);
+  if (!indexesReady) {
+    await Promise.all([
+      col.createIndex({ participantId: 1 }, { unique: true }),
+      col.createIndex({ orderId: 1 }, { unique: true }),
+      col.createIndex({ razorpayOrderId: 1 }, { sparse: true }),
+      col.createIndex({ status: 1, createdAt: -1 }),
+    ]);
+    indexesReady = true;
+  }
+  return col;
 }
 
-async function writeStore(data: StoreShape): Promise<void> {
-  await fs.mkdir(path.dirname(STORE_FILE), { recursive: true });
-  await fs.writeFile(STORE_FILE, JSON.stringify(data, null, 2), "utf8");
+function stripId(doc: ParticipantDoc | null): PaymentOrder | null {
+  if (!doc) return null;
+  const { _id: _ignored, ...rest } = doc;
+  return rest;
+}
+
+async function allocateParticipantId(
+  col: Collection<ParticipantDoc>
+): Promise<string> {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const id = generateParticipantId();
+    const exists = await col.findOne(
+      { participantId: id },
+      { projection: { _id: 1 } }
+    );
+    if (!exists) return id;
+  }
+  // Extremely unlikely; bump to 9 chars
+  return generateParticipantId(9);
 }
 
 export async function savePaymentOrder(order: PaymentOrder): Promise<void> {
-  const store = await ensureStore();
-  store[order.orderId] = order;
-  if (order.razorpayOrderId) {
-    store[`rzp:${order.razorpayOrderId}`] = order;
+  const col = await participants();
+  const { _id: _drop, ...payload } = order as ParticipantDoc;
+  await col.updateOne(
+    { orderId: order.orderId },
+    { $set: payload },
+    { upsert: true }
+  );
+}
+
+export async function createPaymentOrder(
+  input: Omit<PaymentOrder, "participantId"> & { participantId?: string }
+): Promise<PaymentOrder> {
+  const col = await participants();
+  const participantId =
+    input.participantId?.trim() || (await allocateParticipantId(col));
+
+  const record: PaymentOrder = {
+    ...input,
+    participantId,
+  };
+
+  try {
+    await col.insertOne({ ...record });
+  } catch (err) {
+    const code = (err as { code?: number })?.code;
+    if (code === 11000) {
+      // Rare race on participantId — retry once with a fresh id
+      record.participantId = await allocateParticipantId(col);
+      await col.insertOne({ ...record });
+    } else {
+      throw err;
+    }
   }
-  await writeStore(store);
+
+  return record;
 }
 
 export async function getPaymentByOrderId(
   orderId: string
 ): Promise<PaymentOrder | null> {
-  const store = await ensureStore();
-  return store[orderId] ?? null;
+  const col = await participants();
+  return stripId(await col.findOne({ orderId }));
 }
 
 export async function getPaymentByRazorpayOrderId(
   razorpayOrderId: string
 ): Promise<PaymentOrder | null> {
-  const store = await ensureStore();
-  const direct = store[`rzp:${razorpayOrderId}`];
-  if (direct) return direct;
-  return (
-    Object.values(store).find(
-      (o) => o && o.razorpayOrderId === razorpayOrderId
-    ) ?? null
-  );
+  const col = await participants();
+  return stripId(await col.findOne({ razorpayOrderId }));
+}
+
+export async function getPaymentByParticipantId(
+  participantId: string
+): Promise<PaymentOrder | null> {
+  const col = await participants();
+  return stripId(await col.findOne({ participantId }));
 }
 
 export async function listPaymentOrders(options?: {
   status?: GatewayPaymentStatus;
 }): Promise<PaymentOrder[]> {
-  const store = await ensureStore();
-  const unique = new Map<string, PaymentOrder>();
-  for (const value of Object.values(store)) {
-    if (!value?.orderId) continue;
-    unique.set(value.orderId, value);
-  }
-  let list = Array.from(unique.values());
-  if (options?.status) {
-    list = list.filter((o) => o.status === options.status);
-  }
-  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const col = await participants();
+  const filter: Filter<ParticipantDoc> = {};
+  if (options?.status) filter.status = options.status;
+
+  const docs = await col
+    .find(filter)
+    .sort({ createdAt: -1 })
+    .limit(2000)
+    .toArray();
+
+  return docs.map((d) => stripId(d)!);
+}
+
+async function updateByFilter(
+  filter: Filter<ParticipantDoc>,
+  patch: Partial<PaymentOrder>
+): Promise<PaymentOrder | null> {
+  const col = await participants();
+  const result = await col.findOneAndUpdate(
+    filter,
+    { $set: { ...patch, updatedAt: new Date().toISOString() } },
+    { returnDocument: "after" }
+  );
+  return stripId(result);
 }
 
 export async function markPaymentPaid(options: {
@@ -104,77 +179,52 @@ export async function markPaymentPaid(options: {
   paymentId: string;
   signature?: string | null;
 }): Promise<PaymentOrder | null> {
-  const order = options.orderId
+  const existing = options.orderId
     ? await getPaymentByOrderId(options.orderId)
     : options.razorpayOrderId
       ? await getPaymentByRazorpayOrderId(options.razorpayOrderId)
       : null;
 
-  if (!order) return null;
+  if (!existing) return null;
 
-  const updated: PaymentOrder = {
-    ...order,
-    status: "paid",
-    paymentId: options.paymentId,
-    signature: options.signature ?? order.signature,
-    paidAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  await savePaymentOrder(updated);
-  return updated;
+  return updateByFilter(
+    { orderId: existing.orderId },
+    {
+      status: "paid",
+      paymentId: options.paymentId,
+      signature: options.signature ?? existing.signature,
+      paidAt: new Date().toISOString(),
+    }
+  );
 }
 
 export async function markPaymentFailed(options: {
   orderId?: string;
   razorpayOrderId?: string;
 }): Promise<PaymentOrder | null> {
-  const order = options.orderId
-    ? await getPaymentByOrderId(options.orderId)
+  const filter: Filter<ParticipantDoc> = options.orderId
+    ? { orderId: options.orderId }
     : options.razorpayOrderId
-      ? await getPaymentByRazorpayOrderId(options.razorpayOrderId)
-      : null;
+      ? { razorpayOrderId: options.razorpayOrderId }
+      : {};
 
-  if (!order) return null;
-
-  const updated: PaymentOrder = {
-    ...order,
-    status: "failed",
-    updatedAt: new Date().toISOString(),
-  };
-
-  await savePaymentOrder(updated);
-  return updated;
+  if (!Object.keys(filter).length) return null;
+  return updateByFilter(filter, { status: "failed" });
 }
 
 export async function markPaymentPending(
   orderId: string
 ): Promise<PaymentOrder | null> {
-  const order = await getPaymentByOrderId(orderId);
-  if (!order) return null;
-  if (order.status === "paid") return order;
-
-  const updated: PaymentOrder = {
-    ...order,
-    status: "pending",
-    updatedAt: new Date().toISOString(),
-  };
-  await savePaymentOrder(updated);
-  return updated;
+  const existing = await getPaymentByOrderId(orderId);
+  if (!existing) return null;
+  if (existing.status === "paid") return existing;
+  return updateByFilter({ orderId }, { status: "pending" });
 }
 
 export async function markOrderSubmitted(
   orderId: string
 ): Promise<PaymentOrder | null> {
-  const order = await getPaymentByOrderId(orderId);
-  if (!order) return null;
-  const updated: PaymentOrder = {
-    ...order,
-    submitted: true,
-    updatedAt: new Date().toISOString(),
-  };
-  await savePaymentOrder(updated);
-  return updated;
+  return updateByFilter({ orderId }, { submitted: true });
 }
 
 export function createLocalOrderId(): string {
