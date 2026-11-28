@@ -11,18 +11,10 @@ function env(name: string): string {
   return (process.env[name] || "").trim().replace(/^["']|["']$/g, "");
 }
 
-function smtpConfigured(): boolean {
+export function isMailConfigured(): boolean {
   return Boolean(
     env("SMTP_HOST") && env("SMTP_USER") && env("SMTP_PASS") && env("SMTP_FROM")
   );
-}
-
-function resendConfigured(): boolean {
-  return Boolean(env("RESEND_API_KEY") && env("SMTP_FROM"));
-}
-
-export function isMailConfigured(): boolean {
-  return resendConfigured() || smtpConfigured();
 }
 
 function createTransport() {
@@ -42,9 +34,9 @@ function createTransport() {
       user: env("SMTP_USER"),
       pass: env("SMTP_PASS"),
     },
-    connectionTimeout: 8_000,
-    greetingTimeout: 8_000,
-    socketTimeout: 12_000,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
   });
 }
 
@@ -57,7 +49,7 @@ function appBaseUrl(): string {
 
 function absoluteUrl(url: string): string {
   if (!url) return "";
-  if (/^https?:\/\//i.test(url)) return url;
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:")) return url;
   return `${appBaseUrl()}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 
@@ -173,7 +165,6 @@ function resolveAttachment(template: ParticipantEmailTemplate):
     };
   }
   if (/^https?:\/\//i.test(template.fileUrl)) return undefined;
-  // Local disk fallback (dev only — not available on Vercel)
   const rel = template.fileUrl.replace(/^\//, "");
   const full = path.join(process.cwd(), "public", rel);
   if (!fs.existsSync(full)) return undefined;
@@ -206,46 +197,6 @@ async function withTimeout<T>(
   }
 }
 
-async function sendViaResend(options: {
-  from: string;
-  to: string;
-  replyTo?: string;
-  subject: string;
-  text: string;
-  html: string;
-  attachments?: { filename: string; content: Buffer; contentType?: string }[];
-}): Promise<void> {
-  const apiKey = env("RESEND_API_KEY");
-  const payload: Record<string, unknown> = {
-    from: options.from,
-    to: [options.to],
-    subject: options.subject,
-    text: options.text,
-    html: options.html,
-  };
-  if (options.replyTo) payload.reply_to = options.replyTo;
-  if (options.attachments?.length) {
-    payload.attachments = options.attachments.map((a) => ({
-      filename: a.filename,
-      content: a.content.toString("base64"),
-      content_type: a.contentType,
-    }));
-  }
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`Resend ${res.status}: ${body.slice(0, 200)}`);
-  }
-}
-
 async function sendViaSmtp(options: {
   from: string;
   to: string;
@@ -270,37 +221,13 @@ async function sendViaSmtp(options: {
         contentType: a.contentType,
       })),
     }),
-    15_000,
+    25_000,
     "SMTP send"
   );
 }
 
-async function deliver(options: {
-  from: string;
-  to: string;
-  replyTo?: string;
-  subject: string;
-  text: string;
-  html: string;
-  attachments?: { filename: string; content: Buffer; contentType?: string }[];
-}): Promise<void> {
-  // Prefer Resend HTTPS on Render Free (SMTP ports are blocked there).
-  if (resendConfigured()) {
-    await sendViaResend(options);
-    return;
-  }
-  if (smtpConfigured()) {
-    await sendViaSmtp(options);
-    return;
-  }
-  throw new Error(
-    "No mail provider configured. Set RESEND_API_KEY (recommended on Render Free) or SMTP_* vars (needs paid Render for ports 465/587)."
-  );
-}
-
 /**
- * Send participant thank-you + optional admin notify.
- * Never throws to callers that fire-and-forget; returns {sent,error}.
+ * Send participant thank-you + optional admin notify via GoDaddy SMTP.
  */
 export async function sendParticipantConfirmationEmail(
   order: PaymentOrder
@@ -309,7 +236,7 @@ export async function sendParticipantConfirmationEmail(
     return {
       sent: false,
       error:
-        "Mail not configured. On Render Free use RESEND_API_KEY (SMTP ports are blocked).",
+        "SMTP not configured. Set SMTP_HOST, SMTP_USER, SMTP_PASS, SMTP_FROM.",
     };
   }
 
@@ -318,10 +245,8 @@ export async function sendParticipantConfirmationEmail(
     return { sent: false, error: "Participant has no email" };
   }
 
-  // RESEND_FROM overrides SMTP_FROM when using Resend (must be a verified domain).
-  const from = env("RESEND_FROM") || env("SMTP_FROM");
+  const from = env("SMTP_FROM");
   const replyTo = env("SMTP_REPLY_TO") || from;
-  const provider = resendConfigured() ? "resend" : "smtp";
 
   try {
     const template = await withTimeout(
@@ -332,7 +257,7 @@ export async function sendParticipantConfirmationEmail(
     const { subject, text, html } = buildParticipantContent(order, template);
     const attachment = resolveAttachment(template);
 
-    await deliver({
+    await sendViaSmtp({
       from,
       to,
       replyTo,
@@ -345,7 +270,7 @@ export async function sendParticipantConfirmationEmail(
     const adminTo = env("ADMIN_NOTIFY_EMAIL");
     if (adminTo) {
       try {
-        await deliver({
+        await sendViaSmtp({
           from,
           to: adminTo,
           replyTo,
@@ -353,13 +278,13 @@ export async function sendParticipantConfirmationEmail(
           text: [
             `New participant submitted.`,
             ``,
-          `Participant ID: ${order.participantId}`,
-          `Name: ${order.student.fullName}`,
-          `Username: @${order.student.username || "—"}`,
-          `Email: ${order.student.email}`,
-          `Phone: ${order.student.phone}`,
-          `College: ${order.student.college}`,
-          `Course/Year: ${order.student.courseYear}`,
+            `Participant ID: ${order.participantId}`,
+            `Name: ${order.student.fullName}`,
+            `Username: @${order.student.username || "—"}`,
+            `Email: ${order.student.email}`,
+            `Phone: ${order.student.phone}`,
+            `College: ${order.student.college}`,
+            `Course/Year: ${order.student.courseYear}`,
             `Amount: ₹${order.amount}`,
             `Payment ID: ${order.paymentId || "—"}`,
             `Order ID: ${order.orderId}`,
@@ -374,11 +299,11 @@ export async function sendParticipantConfirmationEmail(
       }
     }
 
-    return { sent: true, provider };
+    return { sent: true, provider: "smtp" };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to send email";
     console.error("[mail]", message);
-    return { sent: false, error: message, provider };
+    return { sent: false, error: message, provider: "smtp" };
   }
 }
 

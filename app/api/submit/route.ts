@@ -10,11 +10,11 @@ import {
 } from "@/lib/payment-store";
 
 export const runtime = "nodejs";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /**
  * Accept submission only for a paid order the caller owns (accessToken).
- * Marks submitted first. Then sends mail via Resend HTTPS.
+ * Marks submitted first. Then sends mail via GoDaddy SMTP.
  */
 export async function POST(request: Request) {
   try {

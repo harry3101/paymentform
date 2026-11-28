@@ -56,7 +56,7 @@ export async function POST(request: Request) {
           ok: false,
           error: result.error || "Send failed",
           hint:
-            "Render Free blocks SMTP 465/587. Set RESEND_API_KEY for HTTPS mail, or upgrade Render to paid for GoDaddy SMTP.",
+            "Check SMTP_HOST/USER/PASS/FROM. On Vercel, GoDaddy SMTP (465/587) is supported.",
         },
         { status: 500 }
       );
