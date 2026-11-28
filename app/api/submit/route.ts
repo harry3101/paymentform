@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { NextResponse } from "next/server";
 import { sendParticipantConfirmationEmail } from "@/lib/mail";
 import { assertOrderAccess, notFoundResponse } from "@/lib/order-access";
@@ -8,7 +9,8 @@ import {
 
 /**
  * Accept submission only for a paid order the caller owns (accessToken).
- * On success: mark submitted + email unique participantId via GoDaddy SMTP.
+ * Marks submitted first, then sends mail in the background so SMTP
+ * timeouts (e.g. Render Free blocking ports 465/587) cannot hang submit.
  */
 export async function POST(request: Request) {
   try {
@@ -21,7 +23,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const orderId = String(body.orderId || body.paymentRef || "").trim();
+    const orderId = String(body.orderId || "").trim();
     const accessToken = String(body.accessToken || "").trim();
 
     if (!orderId || !accessToken) {
@@ -31,7 +33,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const order = await getPaymentByOrderId(orderId);
+    let order;
+    try {
+      order = await getPaymentByOrderId(orderId);
+    } catch (err) {
+      console.error("[submit] database error", err);
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Database unavailable. Check MONGODB_URI and Atlas network access (allow 0.0.0.0/0).",
+        },
+        { status: 503 }
+      );
+    }
+
     if (!order || !assertOrderAccess(order, accessToken)) {
       return notFoundResponse() as unknown as NextResponse;
     }
@@ -45,8 +61,15 @@ export async function POST(request: Request) {
 
     if (order.submitted) {
       return NextResponse.json(
-        { ok: false, error: "Already submitted" },
-        { status: 409 }
+        {
+          ok: true,
+          message: "Already submitted",
+          participantId: order.participantId,
+          orderId: order.orderId,
+          emailSent: false,
+          alreadySubmitted: true,
+        },
+        { status: 200 }
       );
     }
 
@@ -58,14 +81,29 @@ export async function POST(request: Request) {
       );
     }
 
-    const updated = await markOrderSubmitted(order.orderId);
-    const finalOrder = updated || order;
+    let updated;
+    try {
+      updated = await markOrderSubmitted(order.orderId);
+    } catch (err) {
+      console.error("[submit] mark submitted failed", err);
+      return NextResponse.json(
+        { ok: false, error: "Could not save submission. Please try again." },
+        { status: 500 }
+      );
+    }
+
+    const finalOrder = updated || { ...order, submitted: true };
     const participantId = finalOrder.participantId;
 
-    const mail = await sendParticipantConfirmationEmail(finalOrder);
-    if (!mail.sent) {
-      console.warn("[submission] email not sent:", mail.error);
-    }
+    // Do not await SMTP — Render Free blocks 465/587 and hangs the request.
+    after(async () => {
+      const mail = await sendParticipantConfirmationEmail(finalOrder);
+      if (!mail.sent) {
+        console.warn("[submission] email not sent:", mail.error);
+      } else {
+        console.log("[submission] email sent via", mail.provider);
+      }
+    });
 
     console.log("[submission]", {
       participantId,
@@ -74,7 +112,6 @@ export async function POST(request: Request) {
       email: order.student.email,
       amount: order.amount,
       paymentId: order.paymentId,
-      emailSent: mail.sent,
       at: new Date().toISOString(),
     });
 
@@ -83,12 +120,17 @@ export async function POST(request: Request) {
       message: "Submission received",
       participantId,
       orderId: order.orderId,
-      emailSent: mail.sent,
+      emailQueued: true,
     });
-  } catch {
+  } catch (err) {
+    console.error("[submit]", err);
     return NextResponse.json(
-      { ok: false, error: "Invalid request body" },
-      { status: 400 }
+      {
+        ok: false,
+        error:
+          err instanceof Error ? err.message : "Submission failed unexpectedly",
+      },
+      { status: 500 }
     );
   }
 }

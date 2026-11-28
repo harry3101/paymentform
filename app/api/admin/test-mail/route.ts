@@ -51,16 +51,24 @@ export async function POST(request: Request) {
     const result = await sendParticipantConfirmationEmail(sample);
     if (!result.sent) {
       return NextResponse.json(
-        { ok: false, error: result.error || "Send failed" },
+        {
+          ok: false,
+          error: result.error || "Send failed",
+          hint:
+            "Render Free blocks SMTP 465/587. Set RESEND_API_KEY for HTTPS mail, or upgrade Render to paid for GoDaddy SMTP.",
+        },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       ok: true,
-      message: "Test mails queued/sent",
+      message: "Test mails sent",
+      provider: result.provider || null,
       participantTo: to,
-      adminTo: process.env.ADMIN_NOTIFY_EMAIL?.trim().replace(/^["']|["']$/g, "") || null,
+      adminTo:
+        process.env.ADMIN_NOTIFY_EMAIL?.trim().replace(/^["']|["']$/g, "") ||
+        null,
       participantId: sample.participantId,
     });
   } catch (err) {

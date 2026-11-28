@@ -26,6 +26,16 @@ MONGODB_DB=soc_arena
 
 Participants are stored in MongoDB (`participants` collection) with a unique 8–9 character `participantId`.
 
+### Email on Render
+
+Render **Free** blocks outbound SMTP ports `465`/`587`, so GoDaddy SMTP will hang and mails won’t send.
+
+Options:
+1. Set `RESEND_API_KEY` (HTTPS API — works on Free), keep `SMTP_FROM` as your from address, **or**
+2. Upgrade the Render service to a paid instance and keep GoDaddy `SMTP_*` vars.
+
+Submit no longer waits on email, so registration still completes if mail fails.
+
 ## Console features
 
 1. **Payments** — MongoDB participant records + IDs  

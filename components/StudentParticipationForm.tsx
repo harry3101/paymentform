@@ -432,7 +432,8 @@ export default function StudentParticipationForm() {
         const submitData = await submitRes.json().catch(() => null);
         if (!submitRes.ok || !submitData?.ok) {
           setSubmitError(
-            submitData?.error || "Could not confirm submission with server."
+            submitData?.error ||
+              `Could not confirm submission (HTTP ${submitRes.status}).`
           );
           setIsSubmitting(false);
           return;
