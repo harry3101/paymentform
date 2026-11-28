@@ -301,7 +301,8 @@ export async function sendParticipantConfirmationEmail(
     return { sent: false, error: "Participant has no email" };
   }
 
-  const from = env("SMTP_FROM");
+  // RESEND_FROM overrides SMTP_FROM when using Resend (must be a verified domain).
+  const from = env("RESEND_FROM") || env("SMTP_FROM");
   const replyTo = env("SMTP_REPLY_TO") || from;
   const provider = resendConfigured() ? "resend" : "smtp";
 

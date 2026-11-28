@@ -30,11 +30,14 @@ Participants are stored in MongoDB (`participants` collection) with a unique 8�
 
 Render **Free** blocks outbound SMTP ports `465`/`587`, so GoDaddy SMTP will hang and mails won’t send.
 
-Options:
-1. Set `RESEND_API_KEY` (HTTPS API — works on Free), keep `SMTP_FROM` as your from address, **or**
-2. Upgrade the Render service to a paid instance and keep GoDaddy `SMTP_*` vars.
+Use **Resend**:
+1. Set `RESEND_API_KEY` on Render  
+2. Go to https://resend.com/domains → **Add** `curiousrabit.online`  
+3. Add the DNS records Resend shows into GoDaddy DNS  
+4. Wait until status is **Verified**  
+5. Keep `SMTP_FROM=Curious Rabit <support@curiousrabit.online>`
 
-Submit no longer waits on email, so registration still completes if mail fails.
+Until the domain is verified, Resend returns **403** and participant mail will not send (API key alone is not enough).
 
 ## Console features
 

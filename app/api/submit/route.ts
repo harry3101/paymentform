@@ -1,6 +1,8 @@
-import { after } from "next/server";
 import { NextResponse } from "next/server";
-import { sendParticipantConfirmationEmail } from "@/lib/mail";
+import {
+  isMailConfigured,
+  sendParticipantConfirmationEmail,
+} from "@/lib/mail";
 import { assertOrderAccess, notFoundResponse } from "@/lib/order-access";
 import {
   getPaymentByOrderId,
@@ -9,8 +11,8 @@ import {
 
 /**
  * Accept submission only for a paid order the caller owns (accessToken).
- * Marks submitted first, then sends mail in the background so SMTP
- * timeouts (e.g. Render Free blocking ports 465/587) cannot hang submit.
+ * Marks submitted first. Then sends mail via Resend HTTPS (awaited with
+ * timeout) so delivery is reliable on Render Free.
  */
 export async function POST(request: Request) {
   try {
@@ -95,15 +97,21 @@ export async function POST(request: Request) {
     const finalOrder = updated || { ...order, submitted: true };
     const participantId = finalOrder.participantId;
 
-    // Do not await SMTP — Render Free blocks 465/587 and hangs the request.
-    after(async () => {
+    let emailSent = false;
+    let emailError: string | undefined;
+    if (isMailConfigured()) {
       const mail = await sendParticipantConfirmationEmail(finalOrder);
+      emailSent = mail.sent;
+      emailError = mail.error;
       if (!mail.sent) {
         console.warn("[submission] email not sent:", mail.error);
       } else {
         console.log("[submission] email sent via", mail.provider);
       }
-    });
+    } else {
+      emailError = "Mail not configured";
+      console.warn("[submission] mail not configured");
+    }
 
     console.log("[submission]", {
       participantId,
@@ -112,6 +120,7 @@ export async function POST(request: Request) {
       email: order.student.email,
       amount: order.amount,
       paymentId: order.paymentId,
+      emailSent,
       at: new Date().toISOString(),
     });
 
@@ -120,7 +129,8 @@ export async function POST(request: Request) {
       message: "Submission received",
       participantId,
       orderId: order.orderId,
-      emailQueued: true,
+      emailSent,
+      emailError: emailSent ? undefined : emailError,
     });
   } catch (err) {
     console.error("[submit]", err);
