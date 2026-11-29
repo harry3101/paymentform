@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { PAYMENT_CONFIG, PAYMENT_SESSION_KEY } from "@/lib/config";
 import {
   createSubmissionId,
@@ -83,6 +83,9 @@ export default function StudentParticipationForm() {
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
+  const [usernameChecking, setUsernameChecking] = useState(false);
+  const [usernameTaken, setUsernameTaken] = useState(false);
+  const usernameCheckSeq = useRef(0);
 
   const amountLabel = useMemo(
     () => formatAmountINR(payableAmount),
@@ -190,6 +193,9 @@ export default function StudentParticipationForm() {
 
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (key === "username") {
+      setUsernameTaken(false);
+    }
     if (errors[key]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -198,6 +204,48 @@ export default function StudentParticipationForm() {
       });
     }
   }
+
+  useEffect(() => {
+    const username = form.username.trim().replace(/^@/, "").toLowerCase();
+    if (!username || !/^[a-z0-9_]{3,24}$/.test(username)) {
+      setUsernameChecking(false);
+      setUsernameTaken(false);
+      return;
+    }
+
+    const seq = ++usernameCheckSeq.current;
+    setUsernameChecking(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/check-username?username=${encodeURIComponent(username)}`
+        );
+        const data = await res.json().catch(() => null);
+        if (seq !== usernameCheckSeq.current) return;
+        if (data?.ok && data.available === false) {
+          setUsernameTaken(true);
+          setErrors((prev) => ({
+            ...prev,
+            username: data.error || "Username already taken",
+          }));
+        } else {
+          setUsernameTaken(false);
+          setErrors((prev) => {
+            if (prev.username !== "Username already taken") return prev;
+            const next = { ...prev };
+            delete next.username;
+            return next;
+          });
+        }
+      } catch {
+        if (seq !== usernameCheckSeq.current) return;
+      } finally {
+        if (seq === usernameCheckSeq.current) setUsernameChecking(false);
+      }
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [form.username]);
 
   function validate(): boolean {
     const next: FormErrors = {};
@@ -209,6 +257,8 @@ export default function StudentParticipationForm() {
     } else if (!/^[a-z0-9_]{3,24}$/.test(username)) {
       next.username =
         "Use 3–24 characters: letters, numbers, or underscore only.";
+    } else if (usernameTaken) {
+      next.username = "Username already taken";
     }
     if (!form.email.trim()) {
       next.email = "Email is required.";
@@ -265,7 +315,24 @@ export default function StudentParticipationForm() {
       const data = await res.json();
 
       if (!res.ok || !data.ok) {
-        setPayError(data.error || "Could not start payment.");
+        if (data?.code === "USERNAME_TAKEN") {
+          setUsernameTaken(true);
+          setErrors((prev) => ({
+            ...prev,
+            username: data.error || "Username already taken",
+          }));
+        } else if (data?.code === "ALREADY_REGISTERED") {
+          const field = data.field === "phone" ? "phone" : "email";
+          setErrors((prev) => ({
+            ...prev,
+            [field]:
+              data.error ||
+              "Already registered. Payment was completed earlier.",
+          }));
+        }
+        setPayError(
+          data.error || "Could not start payment."
+        );
         setPaymentPhase("error");
         setIsPaying(false);
         return;
@@ -580,6 +647,8 @@ export default function StudentParticipationForm() {
             />
             {errors.username ? (
               <p className="field-error">{errors.username}</p>
+            ) : usernameChecking ? (
+              <p className="mt-1.5 text-xs text-white/45">Checking username…</p>
             ) : (
               <p className="mt-1.5 text-xs text-white/45">
                 3–24 characters · letters, numbers, underscore
@@ -795,7 +864,12 @@ export default function StudentParticipationForm() {
               type="button"
               className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#5c1a2a] px-5 py-3.5 text-base font-bold text-white transition hover:bg-[#7a2438] disabled:cursor-not-allowed disabled:opacity-50"
               onClick={handlePay}
-              disabled={isPaying || paymentPhase === "awaiting"}
+              disabled={
+                isPaying ||
+                paymentPhase === "awaiting" ||
+                usernameTaken ||
+                usernameChecking
+              }
             >
               {isPaying ? (
                 <>

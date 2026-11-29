@@ -4,6 +4,8 @@ import { createOrderAccessToken } from "@/lib/order-access";
 import {
   createLocalOrderId,
   createPaymentOrder,
+  findExistingPaidRegistration,
+  isUsernameTaken,
 } from "@/lib/payment-store";
 import { quoteAmount } from "@/lib/pricing";
 import {
@@ -17,6 +19,8 @@ import { isValidIndianPhone, normalizeIndianPhone } from "@/lib/upi";
  * Student-form create order.
  * Amount is ALWAYS server-side (base + optional coupon from admin banners).
  */
+export const runtime = "nodejs";
+
 export async function POST(request: Request) {
   try {
     const { isConfigured } = getRazorpayConfig();
@@ -76,6 +80,39 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizedPhone = normalizeIndianPhone(phone);
+
+    if (await isUsernameTaken(username)) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "USERNAME_TAKEN",
+          field: "username",
+          error: "Username already taken. Please choose another.",
+        },
+        { status: 409 }
+      );
+    }
+
+    const existingPaid = await findExistingPaidRegistration({
+      email,
+      phone: normalizedPhone,
+    });
+    if (existingPaid) {
+      const byEmail = existingPaid.student.email === email;
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "ALREADY_REGISTERED",
+          field: byEmail ? "email" : "phone",
+          error:
+            "Already registered. Payment for this email/phone was completed earlier. You cannot pay again.",
+          participantId: existingPaid.participantId,
+        },
+        { status: 409 }
+      );
+    }
+
     let quote;
     try {
       quote = await quoteAmount(couponCode || null);
@@ -97,7 +134,7 @@ export async function POST(request: Request) {
         fullName,
         username,
         email,
-        phone: normalizeIndianPhone(phone),
+        phone: normalizedPhone,
         college,
         coupon: quote.couponCode || "",
         discountPercent: String(quote.discountPercent || 0),
@@ -119,7 +156,7 @@ export async function POST(request: Request) {
         fullName,
         username,
         email,
-        phone: normalizeIndianPhone(phone),
+        phone: normalizedPhone,
         college,
         courseYear,
         notes,
@@ -148,7 +185,7 @@ export async function POST(request: Request) {
       key_id:
         process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
         process.env.RAZORPAY_KEY_ID,
-      student: { fullName, email, phone: normalizeIndianPhone(phone) },
+      student: { fullName, email, phone: normalizedPhone },
     });
   } catch (err) {
     if (err instanceof RazorpayAuthError) {

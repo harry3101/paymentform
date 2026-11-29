@@ -59,6 +59,9 @@ async function participants(): Promise<Collection<ParticipantDoc>> {
       col.createIndex({ orderId: 1 }, { unique: true }),
       col.createIndex({ razorpayOrderId: 1 }, { sparse: true }),
       col.createIndex({ status: 1, createdAt: -1 }),
+      col.createIndex({ "student.email": 1, status: 1 }),
+      col.createIndex({ "student.phone": 1, status: 1 }),
+      col.createIndex({ "student.username": 1 }),
     ]);
     indexesReady = true;
   }
@@ -230,4 +233,64 @@ export async function markOrderSubmitted(
 
 export function createLocalOrderId(): string {
   return `ord_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+const ACTIVE_STATUSES: GatewayPaymentStatus[] = [
+  "created",
+  "pending",
+  "paid",
+];
+
+/**
+ * Paid / submitted registration for this email or phone.
+ */
+export async function findExistingPaidRegistration(options: {
+  email?: string;
+  phone?: string;
+}): Promise<PaymentOrder | null> {
+  const col = await participants();
+  const or: Filter<ParticipantDoc>[] = [];
+  const email = options.email?.trim().toLowerCase();
+  const phone = options.phone?.trim();
+  if (email) or.push({ "student.email": email, status: "paid" });
+  if (phone) or.push({ "student.phone": phone, status: "paid" });
+  if (!or.length) return null;
+
+  return stripId(
+    await col.findOne(
+      { $or: or },
+      { sort: { paidAt: -1, createdAt: -1 } }
+    )
+  );
+}
+
+/**
+ * Username already used by an active (created/pending/paid) registration.
+ */
+export async function isUsernameTaken(username: string): Promise<boolean> {
+  const normalized = username.trim().replace(/^@/, "").toLowerCase();
+  if (!normalized) return false;
+  const col = await participants();
+  const existing = await col.findOne({
+    "student.username": normalized,
+    status: { $in: ACTIVE_STATUSES },
+  });
+  return Boolean(existing);
+}
+
+export async function findByUsername(
+  username: string
+): Promise<PaymentOrder | null> {
+  const normalized = username.trim().replace(/^@/, "").toLowerCase();
+  if (!normalized) return null;
+  const col = await participants();
+  return stripId(
+    await col.findOne(
+      {
+        "student.username": normalized,
+        status: { $in: ACTIVE_STATUSES },
+      },
+      { sort: { createdAt: -1 } }
+    )
+  );
 }
