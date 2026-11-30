@@ -1,148 +1,128 @@
-import { NextResponse } from "next/server";
 import {
   isMailConfigured,
   sendParticipantConfirmationEmail,
 } from "@/lib/mail";
-import { assertOrderAccess, notFoundResponse } from "@/lib/order-access";
+import { assertPaidAccess, notFoundResponse } from "@/lib/order-access";
 import {
   getPaymentByOrderId,
   markOrderSubmitted,
 } from "@/lib/payment-store";
+import { apiError, apiOk, newRequestId } from "@/lib/security/errors";
+import { securityLog } from "@/lib/security/redact";
+import {
+  normalizePhoneE164,
+  submitSchema,
+  zodFieldErrors,
+} from "@/lib/security/validation";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 /**
- * Accept submission only for a paid order the caller owns (accessToken).
- * Marks submitted first. Then sends mail via GoDaddy SMTP.
+ * Accept submission only for a PAID order the caller owns.
+ * Pending tokens are rejected.
  */
 export async function POST(request: Request) {
+  const requestId = newRequestId();
+
+  if (request.headers.get("content-type")?.includes("application/json") !== true) {
+    return apiError(415, "INVALID_REQUEST", "Unsupported content type", {
+      requestId,
+    });
+  }
+
   try {
-    const body = await request.json();
-
-    if (!body?.fullName || !body?.email || !body?.phone) {
-      return NextResponse.json(
-        { ok: false, error: "Missing required fields" },
-        { status: 400 }
-      );
+    const raw = await request.json().catch(() => null);
+    const parsed = submitSchema.safeParse(raw);
+    if (!parsed.success) {
+      return apiError(400, "INVALID_REQUEST", "Please check your input", {
+        requestId,
+        fields: zodFieldErrors(parsed.error),
+      });
     }
 
-    const orderId = String(body.orderId || "").trim();
-    const accessToken = String(body.accessToken || "").trim();
-
-    if (!orderId || !accessToken) {
-      return NextResponse.json(
-        { ok: false, error: "Missing order access credentials" },
-        { status: 400 }
-      );
-    }
+    const body = parsed.data;
+    const orderId = body.orderId;
+    const accessToken = body.accessToken;
 
     let order;
     try {
       order = await getPaymentByOrderId(orderId);
-    } catch (err) {
-      console.error("[submit] database error", err);
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Database unavailable. Check MONGODB_URI and Atlas network access (allow 0.0.0.0/0).",
-        },
-        { status: 503 }
-      );
+    } catch {
+      return apiError(503, "SERVER_ERROR", "Something went wrong", {
+        requestId,
+      });
     }
 
-    if (!order || !assertOrderAccess(order, accessToken)) {
-      return notFoundResponse() as unknown as NextResponse;
+    if (!order || !assertPaidAccess(order, accessToken)) {
+      return notFoundResponse() as unknown as Response;
     }
 
     if (order.status !== "paid") {
-      return NextResponse.json(
-        { ok: false, error: "Payment not confirmed" },
-        { status: 402 }
-      );
+      return apiError(402, "PAYMENT_REQUIRED", "Payment not confirmed", {
+        requestId,
+      });
     }
 
     if (order.submitted) {
-      return NextResponse.json(
+      return apiOk(
         {
-          ok: true,
           message: "Already submitted",
           participantId: order.participantId,
           orderId: order.orderId,
           emailSent: false,
           alreadySubmitted: true,
         },
-        { status: 200 }
+        200,
+        requestId
       );
     }
 
-    const email = String(body.email).trim().toLowerCase();
+    const email = body.email;
+    const phone = normalizePhoneE164(body.phone);
     if (order.student.email && order.student.email !== email) {
-      return NextResponse.json(
-        { ok: false, error: "Email does not match payment record" },
-        { status: 403 }
-      );
+      return apiError(403, "UNAUTHORIZED", "Not allowed", { requestId });
+    }
+    if (phone && order.student.phone && order.student.phone !== phone) {
+      return apiError(403, "UNAUTHORIZED", "Not allowed", { requestId });
     }
 
-    let updated;
-    try {
-      updated = await markOrderSubmitted(order.orderId);
-    } catch (err) {
-      console.error("[submit] mark submitted failed", err);
-      return NextResponse.json(
-        { ok: false, error: "Could not save submission. Please try again." },
-        { status: 500 }
-      );
-    }
-
+    const updated = await markOrderSubmitted(order.orderId);
     const finalOrder = updated || { ...order, submitted: true };
-    const participantId = finalOrder.participantId;
 
     let emailSent = false;
-    let emailError: string | undefined;
-    if (isMailConfigured()) {
+    if (isMailConfigured() && finalOrder.participantId) {
       const mail = await sendParticipantConfirmationEmail(finalOrder);
       emailSent = mail.sent;
-      emailError = mail.error;
       if (!mail.sent) {
-        console.warn("[submission] email not sent:", mail.error);
-      } else {
-        console.log("[submission] email sent via", mail.provider);
+        securityLog("warn", "SUBMIT_EMAIL_FAIL", {
+          requestId,
+          err: mail.error,
+        });
       }
-    } else {
-      emailError = "Mail not configured";
-      console.warn("[submission] mail not configured");
     }
 
-    console.log("[submission]", {
-      participantId,
+    securityLog("info", "SUBMIT_OK", {
+      requestId,
       orderId: order.orderId,
-      fullName: order.student.fullName,
-      email: order.student.email,
-      amount: order.amount,
-      paymentId: order.paymentId,
       emailSent,
-      at: new Date().toISOString(),
     });
 
-    return NextResponse.json({
-      ok: true,
-      message: "Submission received",
-      participantId,
-      orderId: order.orderId,
-      emailSent,
-      emailError: emailSent ? undefined : emailError,
-    });
-  } catch (err) {
-    console.error("[submit]", err);
-    return NextResponse.json(
+    return apiOk(
       {
-        ok: false,
-        error:
-          err instanceof Error ? err.message : "Submission failed unexpectedly",
+        message: "Submission received",
+        participantId: finalOrder.participantId,
+        orderId: order.orderId,
+        emailSent,
       },
-      { status: 500 }
+      200,
+      requestId
     );
+  } catch (err) {
+    securityLog("error", "SUBMIT_FAIL", {
+      requestId,
+      err: err instanceof Error ? err.message : "unknown",
+    });
+    return apiError(500, "SERVER_ERROR", "Something went wrong", { requestId });
   }
 }

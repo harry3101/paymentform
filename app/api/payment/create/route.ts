@@ -1,11 +1,13 @@
-import { NextResponse } from "next/server";
 import { PAYMENT_CONFIG } from "@/lib/config";
 import { createOrderAccessToken } from "@/lib/order-access";
 import {
+  ALLOW_MULTIPLE_REGISTRATIONS_PER_EMAIL,
   createLocalOrderId,
-  createPaymentOrder,
+  createPendingRegistration,
   findExistingPaidRegistration,
+  findPendingByEmailOrPhone,
   isUsernameTaken,
+  refreshPendingRegistration,
 } from "@/lib/payment-store";
 import { quoteAmount } from "@/lib/pricing";
 import {
@@ -13,117 +15,142 @@ import {
   getRazorpayConfig,
   RazorpayAuthError,
 } from "@/lib/razorpay";
-import { isValidIndianPhone, normalizeIndianPhone } from "@/lib/upi";
+import { apiError, apiOk, newRequestId } from "@/lib/security/errors";
+import { clientIp, rateLimit } from "@/lib/security/rate-limit";
+import { securityLog } from "@/lib/security/redact";
+import {
+  createPaymentSchema,
+  normalizePhoneE164,
+  zodFieldErrors,
+} from "@/lib/security/validation";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
 
 /**
- * Student-form create order.
- * Amount is ALWAYS server-side (base + optional coupon from admin banners).
+ * POST /api/payment/create
+ * Creates pending_payment registration + Razorpay order.
+ * Does NOT return final participantId. Amount is server-side only.
  */
-export const runtime = "nodejs";
-
 export async function POST(request: Request) {
+  const requestId = newRequestId();
+
+  if (request.headers.get("content-type")?.includes("application/json") !== true) {
+    return apiError(415, "INVALID_REQUEST", "Unsupported content type", {
+      requestId,
+    });
+  }
+
+  const ip = clientIp(request);
+  const rl = rateLimit({
+    key: `pay-create:ip:${ip}`,
+    limit: 5,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return apiError(429, "RATE_LIMITED", "Too many requests. Try again later.", {
+      requestId,
+      log: { ip },
+    });
+  }
+
   try {
     const { isConfigured } = getRazorpayConfig();
     if (!isConfigured) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Razorpay is not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env",
-        },
-        { status: 401 }
-      );
+      return apiError(503, "SERVER_ERROR", "Payment unavailable", { requestId });
     }
 
-    const body = await request.json();
-    const fullName = String(body.fullName ?? "").trim();
-    const username = String(body.username ?? "")
-      .trim()
-      .replace(/^@/, "")
-      .toLowerCase();
-    const email = String(body.email ?? "").trim().toLowerCase();
-    const phone = String(body.phone ?? "").trim();
-    const college = String(body.college ?? "").trim();
-    const courseYear = String(body.courseYear ?? "").trim();
-    const notes = String(body.notes ?? "").trim();
-    const couponCode = String(body.couponCode ?? "").trim();
-
-    if (!fullName || !username || !email || !phone || !college || !courseYear) {
-      return NextResponse.json(
-        { ok: false, error: "Missing required student fields" },
-        { status: 400 }
-      );
+    const raw = await request.json().catch(() => null);
+    if (!raw || typeof raw !== "object") {
+      return apiError(400, "INVALID_REQUEST", "Please check your input", {
+        requestId,
+      });
     }
 
-    if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-      return NextResponse.json(
-        {
-          ok: false,
-          error:
-            "Username must be 3–24 characters (letters, numbers, underscore)",
-        },
-        { status: 400 }
-      );
+    const parsed = createPaymentSchema.safeParse(raw);
+    if (!parsed.success) {
+      return apiError(400, "INVALID_REQUEST", "Please check your input", {
+        requestId,
+        fields: zodFieldErrors(parsed.error),
+      });
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json(
-        { ok: false, error: "Invalid email" },
-        { status: 400 }
-      );
+    const data = parsed.data;
+    const phoneE164 = normalizePhoneE164(data.phone);
+    if (!phoneE164) {
+      return apiError(400, "INVALID_REQUEST", "Please check your input", {
+        requestId,
+        field: "phone",
+        fields: ["phone"],
+      });
     }
 
-    if (!isValidIndianPhone(phone)) {
-      return NextResponse.json(
-        { ok: false, error: "Invalid Indian phone number" },
-        { status: 400 }
-      );
-    }
-
-    const normalizedPhone = normalizeIndianPhone(phone);
-
-    if (await isUsernameTaken(username)) {
-      return NextResponse.json(
-        {
-          ok: false,
-          code: "USERNAME_TAKEN",
-          field: "username",
-          error: "Username already taken. Please choose another.",
-        },
-        { status: 409 }
-      );
-    }
-
-    const existingPaid = await findExistingPaidRegistration({
-      email,
-      phone: normalizedPhone,
+    const rlEmail = rateLimit({
+      key: `pay-create:email:${data.email}`,
+      limit: 5,
+      windowMs: 60_000,
     });
-    if (existingPaid) {
-      const byEmail = existingPaid.student.email === email;
-      return NextResponse.json(
-        {
-          ok: false,
-          code: "ALREADY_REGISTERED",
-          field: byEmail ? "email" : "phone",
-          error:
-            "Already registered. Payment for this email/phone was completed earlier. You cannot pay again.",
-          participantId: existingPaid.participantId,
-        },
-        { status: 409 }
-      );
+    const rlPhone = rateLimit({
+      key: `pay-create:phone:${phoneE164}`,
+      limit: 5,
+      windowMs: 60_000,
+    });
+    if (!rlEmail.allowed || !rlPhone.allowed) {
+      return apiError(429, "RATE_LIMITED", "Too many requests. Try again later.", {
+        requestId,
+      });
+    }
+
+    if (!ALLOW_MULTIPLE_REGISTRATIONS_PER_EMAIL) {
+      const existingPaid = await findExistingPaidRegistration({
+        email: data.email,
+        phone: phoneE164,
+      });
+      if (existingPaid) {
+        return apiError(409, "CONFLICT", "Already registered", {
+          requestId,
+          field:
+            existingPaid.student.email === data.email ? "email" : "phone",
+          extra: { code: "ALREADY_REGISTERED" },
+        });
+      }
+    }
+
+    const pending = await findPendingByEmailOrPhone({
+      email: data.email,
+      phone: phoneE164,
+    });
+
+    if (await isUsernameTaken(data.username, pending?.orderId)) {
+      return apiError(409, "CONFLICT", "Username already taken", {
+        requestId,
+        field: "username",
+        extra: { code: "USERNAME_TAKEN" },
+      });
     }
 
     let quote;
     try {
-      quote = await quoteAmount(couponCode || null);
+      quote = await quoteAmount(data.couponCode || null);
     } catch {
-      return NextResponse.json(
-        { ok: false, error: "Invalid or expired coupon" },
-        { status: 400 }
-      );
+      return apiError(400, "INVALID_REQUEST", "Please check your input", {
+        requestId,
+        field: "couponCode",
+        fields: ["couponCode"],
+      });
     }
 
-    const orderId = createLocalOrderId();
+    const student = {
+      fullName: data.fullName,
+      username: data.username,
+      email: data.email,
+      phone: phoneE164,
+      college: data.college,
+      courseYear: data.courseYear,
+      notes: data.notes || "",
+    };
+
+    const orderId = pending?.orderId || createLocalOrderId();
     const accessToken = createOrderAccessToken(orderId);
 
     const rzpOrder = await createRazorpayOrder({
@@ -131,72 +158,85 @@ export async function POST(request: Request) {
       amountInr: quote.discountedAmount,
       notes: {
         orderId,
-        fullName,
-        username,
-        email,
-        phone: normalizedPhone,
-        college,
-        coupon: quote.couponCode || "",
-        discountPercent: String(quote.discountPercent || 0),
+        // Minimal non-PII note keys only
+        username: data.username,
       },
     });
 
-    const now = new Date().toISOString();
-    const record = await createPaymentOrder({
-      orderId,
-      accessToken,
-      razorpayOrderId: rzpOrder.id,
-      amount: quote.discountedAmount,
-      originalAmount: quote.originalAmount,
-      currency: PAYMENT_CONFIG.CURRENCY,
-      status: "created",
-      paymentId: null,
-      signature: null,
-      student: {
-        fullName,
-        username,
-        email,
-        phone: normalizedPhone,
-        college,
-        courseYear,
-        notes,
-      },
-      couponCode: quote.couponCode,
-      discountPercent: quote.discountPercent,
-      submitted: false,
-      createdAt: now,
-      updatedAt: now,
-      paidAt: null,
-    });
+    try {
+      if (pending) {
+        await refreshPendingRegistration(orderId, {
+          razorpayOrderId: rzpOrder.id,
+          amount: quote.discountedAmount,
+          currency: PAYMENT_CONFIG.CURRENCY,
+          accessToken,
+          student,
+          couponCode: quote.couponCode,
+          discountPercent: quote.discountPercent,
+          originalAmount: quote.originalAmount,
+        });
+      } else {
+        await createPendingRegistration({
+          orderId,
+          accessToken,
+          razorpayOrderId: rzpOrder.id,
+          amount: quote.discountedAmount,
+          currency: PAYMENT_CONFIG.CURRENCY,
+          student,
+          couponCode: quote.couponCode,
+          discountPercent: quote.discountPercent,
+          originalAmount: quote.originalAmount,
+        });
+      }
+    } catch (err) {
+      const code = (err as { code?: number })?.code;
+      if (code === 11000) {
+        return apiError(409, "CONFLICT", "Already registered", {
+          requestId,
+          extra: { code: "ALREADY_REGISTERED" },
+          log: { dup: true },
+        });
+      }
+      throw err;
+    }
 
-    return NextResponse.json({
-      ok: true,
-      orderId,
-      participantId: record.participantId,
-      accessToken,
-      order_id: rzpOrder.id,
-      razorpayOrderId: rzpOrder.id,
-      amount: rzpOrder.amount,
-      amountInr: quote.discountedAmount,
-      currency: rzpOrder.currency,
-      originalAmount: quote.originalAmount,
-      discountPercent: quote.discountPercent,
-      couponCode: quote.couponCode,
-      key_id:
-        process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID ||
-        process.env.RAZORPAY_KEY_ID,
-      student: { fullName, email, phone: normalizedPhone },
-    });
+    securityLog("info", "PENDING_CREATED", { requestId, orderId });
+
+    // Opaque pending reference only — no participantId before payment
+    return apiOk(
+      {
+        pendingRef: orderId,
+        pendingToken: accessToken,
+        order_id: rzpOrder.id,
+        razorpayOrderId: rzpOrder.id,
+        amount: rzpOrder.amount,
+        amountInr: quote.discountedAmount,
+        currency: rzpOrder.currency,
+        originalAmount: quote.originalAmount,
+        discountPercent: quote.discountPercent,
+        couponCode: quote.couponCode,
+        key_id:
+          process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID,
+        student: {
+          fullName: student.fullName,
+          email: student.email,
+          phone: student.phone,
+        },
+      },
+      200,
+      requestId
+    );
   } catch (err) {
     if (err instanceof RazorpayAuthError) {
-      return NextResponse.json(
-        { ok: false, error: err.message },
-        { status: 401 }
-      );
+      return apiError(503, "SERVER_ERROR", "Payment unavailable", {
+        requestId,
+        log: { auth: true },
+      });
     }
-    const message =
-      err instanceof Error ? err.message : "Failed to create payment";
-    console.error("[payment/create]", message);
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
+    securityLog("error", "PAYMENT_CREATE_FAIL", {
+      requestId,
+      err: err instanceof Error ? err.message : "unknown",
+    });
+    return apiError(500, "SERVER_ERROR", "Something went wrong", { requestId });
   }
 }

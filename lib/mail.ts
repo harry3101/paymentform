@@ -6,6 +6,7 @@ import {
   type ParticipantEmailTemplate,
 } from "./email-template-store";
 import type { PaymentOrder } from "./payment-store";
+import { escapeHtml } from "./security/html";
 
 function env(name: string): string {
   return (process.env[name] || "").trim().replace(/^["']|["']$/g, "");
@@ -274,11 +275,11 @@ export async function sendParticipantConfirmationEmail(
           from,
           to: adminTo,
           replyTo,
-          subject: `[New registration] ${order.participantId} — ${order.student.fullName}`,
+          subject: `[New registration] ${order.participantId || order.orderId} — ${order.student.fullName}`,
           text: [
             `New participant submitted.`,
             ``,
-            `Participant ID: ${order.participantId}`,
+            `Participant ID: ${order.participantId || "—"}`,
             `Name: ${order.student.fullName}`,
             `Username: @${order.student.username || "—"}`,
             `Email: ${order.student.email}`,
@@ -289,28 +290,17 @@ export async function sendParticipantConfirmationEmail(
             `Payment ID: ${order.paymentId || "—"}`,
             `Order ID: ${order.orderId}`,
           ].join("\n"),
-          html: `<p>New participant <strong>${escapeHtml(order.participantId)}</strong> — ${escapeHtml(order.student.fullName)} (${escapeHtml(order.student.email)})</p>`,
+          html: `<p>New participant <strong>${escapeHtml(order.participantId || "—")}</strong> — ${escapeHtml(order.student.fullName)} (${escapeHtml(order.student.email)})</p>`,
         });
       } catch (adminErr) {
-        console.warn(
-          "[mail] admin notify failed:",
-          adminErr instanceof Error ? adminErr.message : adminErr
-        );
+        /* redacted */
+        void adminErr;
       }
     }
 
     return { sent: true, provider: "smtp" };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to send email";
-    console.error("[mail]", message);
     return { sent: false, error: message, provider: "smtp" };
   }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }

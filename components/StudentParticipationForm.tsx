@@ -217,9 +217,11 @@ export default function StudentParticipationForm() {
     setUsernameChecking(true);
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetch(
-          `/api/check-username?username=${encodeURIComponent(username)}`
-        );
+        const res = await fetch("/api/check-username", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username }),
+        });
         const data = await res.json().catch(() => null);
         if (seq !== usernameCheckSeq.current) return;
         if (data?.ok && data.available === false) {
@@ -319,19 +321,20 @@ export default function StudentParticipationForm() {
           setUsernameTaken(true);
           setErrors((prev) => ({
             ...prev,
-            username: data.error || "Username already taken",
+            username: data.message || data.error || "Username already taken",
           }));
         } else if (data?.code === "ALREADY_REGISTERED") {
           const field = data.field === "phone" ? "phone" : "email";
           setErrors((prev) => ({
             ...prev,
             [field]:
+              data.message ||
               data.error ||
               "Already registered. Payment was completed earlier.",
           }));
         }
         setPayError(
-          data.error || "Could not start payment."
+          data.message || data.error || "Could not start payment."
         );
         setPaymentPhase("error");
         setIsPaying(false);
@@ -346,16 +349,20 @@ export default function StudentParticipationForm() {
       }
       if (data.couponCode) setAppliedCoupon(data.couponCode);
 
-      setOrderId(data.orderId);
-      if (data.participantId) setParticipantId(data.participantId);
-      setAccessToken(data.accessToken);
+      const pendingRef = data.pendingRef || data.orderId;
+      const pendingToken = data.pendingToken || data.accessToken;
+      setOrderId(pendingRef);
+      setParticipantId(null);
+      setAccessToken(pendingToken);
       setPaymentPhase("awaiting");
       sessionStorage.setItem(
         PAYMENT_SESSION_KEY,
         JSON.stringify({
-          orderId: data.orderId,
-          participantId: data.participantId || null,
-          accessToken: data.accessToken,
+          orderId: pendingRef,
+          pendingRef,
+          pendingToken,
+          accessToken: pendingToken,
+          participantId: null,
           status: "awaiting",
           at: Date.now(),
         })
@@ -398,8 +405,8 @@ export default function StudentParticipationForm() {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                orderId: data.orderId,
-                accessToken: data.accessToken,
+                pendingRef,
+                pendingToken,
                 razorpay_order_id: response.razorpay_order_id,
                 razorpay_payment_id: response.razorpay_payment_id,
                 razorpay_signature: response.razorpay_signature,
@@ -407,16 +414,20 @@ export default function StudentParticipationForm() {
             });
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData.ok) {
-              setPayError(verifyData.error || "Payment verification failed.");
+              setPayError(
+                verifyData.message ||
+                  verifyData.error ||
+                  "Payment verification failed."
+              );
               setPaymentPhase("error");
               setIsPaying(false);
               return;
             }
             markPaymentSuccess(
-              data.orderId,
-              data.accessToken,
+              verifyData.orderId || pendingRef,
+              verifyData.accessToken || pendingToken,
               response.razorpay_payment_id,
-              verifyData.participantId || data.participantId
+              verifyData.participantId || null
             );
           } catch {
             setPayError("Verification network error.");
@@ -502,7 +513,13 @@ export default function StudentParticipationForm() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            ...record,
+            fullName: record.fullName,
+            username: record.username,
+            email: record.email,
+            phone: record.phone,
+            college: record.college,
+            courseYear: record.courseYear,
+            notes: record.notes,
             orderId,
             accessToken,
           }),
@@ -510,7 +527,8 @@ export default function StudentParticipationForm() {
         const submitData = await submitRes.json().catch(() => null);
         if (!submitRes.ok || !submitData?.ok) {
           setSubmitError(
-            submitData?.error ||
+            submitData?.message ||
+              submitData?.error ||
               `Could not confirm submission (HTTP ${submitRes.status}).`
           );
           setIsSubmitting(false);
