@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import type { Collection, Filter } from "mongodb";
+import type { Collection, Filter, ObjectId, OptionalId } from "mongodb";
 import { getDb, isMongoConfigured } from "./mongodb";
 import { generateParticipantId } from "./participant-id";
 import { createOrderAccessToken } from "./order-access";
@@ -43,7 +43,7 @@ export interface PaymentOrder {
   paidAt: string | null;
 }
 
-type ParticipantDoc = PaymentOrder & { _id?: unknown };
+type ParticipantDoc = PaymentOrder & { _id?: ObjectId };
 
 const COLLECTION = "participants";
 const PENDING_TTL_MS = 30 * 60 * 1000;
@@ -279,7 +279,7 @@ export async function createPendingRegistration(
   // Omit null unique fields so legacy unique indexes cannot collide on null
   const { participantId: _p, paymentId: _pay, signature: _s, ...insertDoc } =
     record;
-  await col.insertOne(insertDoc as ParticipantDoc);
+  await col.insertOne(insertDoc as OptionalId<ParticipantDoc>);
   return record;
 }
 
