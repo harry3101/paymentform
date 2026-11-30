@@ -1,11 +1,13 @@
 import {
   assertOrderAccess,
+  assertPaidAccess,
   createOrderAccessToken,
   notFoundResponse,
 } from "./order-access";
 import {
   getPaymentByOrderId,
   getPaymentByRazorpayOrderId,
+  isExpired,
   type PaymentOrder,
 } from "./payment-store";
 
@@ -16,9 +18,16 @@ import {
  * session). Ownership is proven by an HMAC accessToken issued only at
  * order creation — equivalent to assertOwned(doc, userId) in a
  * session-based multi-tenant app.
+ *
+ * Pending/unpaid tokens must NOT unlock paid-only routes.
  */
 
-export { assertOrderAccess, createOrderAccessToken, notFoundResponse };
+export {
+  assertOrderAccess,
+  assertPaidAccess,
+  createOrderAccessToken,
+  notFoundResponse,
+};
 
 export class OwnershipError extends Error {
   constructor(message = "NOT_FOUND") {
@@ -34,10 +43,17 @@ export class OwnershipError extends Error {
  */
 export async function assertOwnedOrder(
   orderId: string,
-  accessToken: string | null | undefined
+  accessToken: string | null | undefined,
+  options?: { requirePaid?: boolean }
 ): Promise<PaymentOrder> {
   const doc = await getPaymentByOrderId(orderId);
-  if (!doc || !assertOrderAccess(doc, accessToken)) {
+  if (!doc || isExpired(doc)) {
+    throw new OwnershipError("NOT_FOUND");
+  }
+  const ok = options?.requirePaid
+    ? assertPaidAccess(doc, accessToken)
+    : assertOrderAccess(doc, accessToken);
+  if (!ok) {
     throw new OwnershipError("NOT_FOUND");
   }
   return doc;
@@ -48,10 +64,17 @@ export async function assertOwnedOrder(
  */
 export async function assertOwnedByRazorpayOrderId(
   razorpayOrderId: string,
-  accessToken: string | null | undefined
+  accessToken: string | null | undefined,
+  options?: { requirePaid?: boolean }
 ): Promise<PaymentOrder> {
   const doc = await getPaymentByRazorpayOrderId(razorpayOrderId);
-  if (!doc || !assertOrderAccess(doc, accessToken)) {
+  if (!doc || isExpired(doc)) {
+    throw new OwnershipError("NOT_FOUND");
+  }
+  const ok = options?.requirePaid
+    ? assertPaidAccess(doc, accessToken)
+    : assertOrderAccess(doc, accessToken);
+  if (!ok) {
     throw new OwnershipError("NOT_FOUND");
   }
   return doc;
@@ -59,6 +82,6 @@ export async function assertOwnedByRazorpayOrderId(
 
 /** Strip secrets before returning orders to any client (incl. admin UI). */
 export function publicPaymentView(order: PaymentOrder) {
-  const { accessToken: _token, ...safe } = order;
+  const { accessToken: _token, signature: _sig, ...safe } = order;
   return safe;
 }

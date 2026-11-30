@@ -1,13 +1,10 @@
 import crypto from "crypto";
 import type { PaymentOrder } from "./payment-store";
+import { isExpired, isPendingStatus } from "./payment-store";
 
 /**
  * Object-level access for anonymous checkout orders.
- * There is no end-user session DB — ownership is proven by an
- * HMAC access token issued only at order creation time.
- *
- * Pattern equivalent to assertOwned(doc, userId):
- *   assertOrderAccess(order, accessToken)
+ * Pending tokens only authorize verify/status. Paid tokens authorize submit.
  */
 
 function accessSecret(): string {
@@ -40,14 +37,17 @@ export function timingSafeEqualString(a: string, b: string): boolean {
 
 /**
  * Returns true only if presented token is a valid HMAC for this orderId.
- * Recomputes expected token (does not trust a client-writable store field alone).
  */
 export function assertOrderAccess(
-  order: Pick<PaymentOrder, "orderId" | "accessToken">,
-  presentedToken: string | null | undefined
+  order: Pick<PaymentOrder, "orderId" | "accessToken" | "status" | "expiresAt">,
+  presentedToken: string | null | undefined,
+  options?: { requirePaid?: boolean }
 ): boolean {
   const token = (presentedToken || "").trim();
   if (!token || !order.orderId) return false;
+
+  if (isExpired(order as PaymentOrder)) return false;
+
   let expected: string;
   try {
     expected = createOrderAccessToken(order.orderId);
@@ -56,12 +56,35 @@ export function assertOrderAccess(
   }
   if (token.length !== expected.length) return false;
   if (!timingSafeEqualString(token, expected)) return false;
-  // If store has a token and it disagrees with recomputed, treat as invalid
   if (order.accessToken && order.accessToken !== expected) return false;
+
+  if (options?.requirePaid) {
+    if (order.status !== "paid") return false;
+  }
+
   return true;
+}
+
+/** Pending unpaid registrations cannot use paid-only routes. */
+export function assertPaidAccess(
+  order: PaymentOrder,
+  presentedToken: string | null | undefined
+): boolean {
+  return assertOrderAccess(order, presentedToken, { requirePaid: true });
+}
+
+export function assertPendingAccess(
+  order: PaymentOrder,
+  presentedToken: string | null | undefined
+): boolean {
+  if (!isPendingStatus(order.status) && order.status !== "paid") return false;
+  return assertOrderAccess(order, presentedToken);
 }
 
 /** Uniform 404 — never reveal whether the ID exists. */
 export function notFoundResponse(): Response {
-  return Response.json({ ok: false, error: "Not found" }, { status: 404 });
+  return Response.json(
+    { ok: false, error: "NOT_FOUND", message: "Not found" },
+    { status: 404 }
+  );
 }
