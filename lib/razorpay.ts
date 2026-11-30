@@ -105,11 +105,11 @@ export function verifyCheckoutSignature(options: {
     .update(body)
     .digest("hex");
 
+  const a = Buffer.from(expected);
+  const b = Buffer.from(String(options.signature));
+  if (a.length !== b.length) return false;
   try {
-    return crypto.timingSafeEqual(
-      Buffer.from(expected),
-      Buffer.from(options.signature)
-    );
+    return crypto.timingSafeEqual(a, b);
   } catch {
     return false;
   }
@@ -127,11 +127,11 @@ export function verifyWebhookSignature(
     .update(rawBody)
     .digest("hex");
 
+  const a = Buffer.from(expected);
+  const b = Buffer.from(String(signature));
+  if (a.length !== b.length) return false;
   try {
-    return crypto.timingSafeEqual(
-      Buffer.from(expected),
-      Buffer.from(signature)
-    );
+    return crypto.timingSafeEqual(a, b);
   } catch {
     return false;
   }
@@ -146,6 +146,24 @@ export async function fetchRazorpayOrderStatus(
     | "created"
     | "attempted"
     | "paid");
+}
+
+export async function fetchRazorpayPayment(paymentId: string): Promise<{
+  id: string;
+  order_id: string;
+  status: string;
+  amount: number;
+  currency: string;
+}> {
+  const client = getRazorpayClient();
+  const payment = await client.payments.fetch(paymentId);
+  return {
+    id: String(payment.id),
+    order_id: String(payment.order_id || ""),
+    status: String(payment.status || ""),
+    amount: Number(payment.amount),
+    currency: String(payment.currency || "INR"),
+  };
 }
 
 export async function fetchOrderPayments(razorpayOrderId: string): Promise<
