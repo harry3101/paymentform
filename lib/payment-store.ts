@@ -106,9 +106,32 @@ async function safeCreateIndex(
   }
 }
 
+/** Legacy unique indexes without partial/sparse treat null as a value and block every new pending row. */
+async function dropLegacyBlockingIndexes(
+  col: Collection<ParticipantDoc>
+): Promise<void> {
+  const legacyNames = [
+    "participantId_1",
+    "paymentId_1",
+    "razorpayOrderId_1",
+    // old compound uniques that are not partial-paid
+    "student.email_1",
+    "student.phone_1",
+  ];
+  for (const name of legacyNames) {
+    try {
+      await col.dropIndex(name);
+    } catch {
+      /* absent is fine */
+    }
+  }
+}
+
 async function ensureParticipantIndexes(
   col: Collection<ParticipantDoc>
 ): Promise<void> {
+  await dropLegacyBlockingIndexes(col);
+
   // partialFilterExpression avoids unique conflicts on null pending fields
   await safeCreateIndex(
     col,
@@ -253,7 +276,10 @@ export async function createPendingRegistration(
     updatedAt: now.toISOString(),
     paidAt: null,
   };
-  await col.insertOne({ ...record });
+  // Omit null unique fields so legacy unique indexes cannot collide on null
+  const { participantId: _p, paymentId: _pay, signature: _s, ...insertDoc } =
+    record;
+  await col.insertOne(insertDoc as ParticipantDoc);
   return record;
 }
 
@@ -282,13 +308,15 @@ export async function refreshPendingRegistration(
       $set: {
         ...patch,
         status: "pending_payment",
-        participantId: null,
-        paymentId: null,
-        signature: null,
         submitted: false,
         expiresAt: new Date(now.getTime() + PENDING_TTL_MS).toISOString(),
         updatedAt: now.toISOString(),
         paidAt: null,
+      },
+      $unset: {
+        participantId: "",
+        paymentId: "",
+        signature: "",
       },
     },
     { returnDocument: "after" }
@@ -411,15 +439,25 @@ export async function findExistingPaidRegistration(options: {
   phone?: string;
 }): Promise<PaymentOrder | null> {
   const col = await participants();
-  const or: Filter<ParticipantDoc>[] = [];
   const email = options.email?.trim().toLowerCase();
   const phone = options.phone?.trim();
-  if (email) or.push({ "student.email": email, status: "paid" });
-  if (phone) or.push({ "student.phone": phone, status: "paid" });
-  if (!or.length) return null;
-  return stripId(
-    await col.findOne({ $or: or }, { sort: { paidAt: -1, createdAt: -1 } })
-  );
+
+  // Prefer exact email match first (avoid phone-only hits looking like "every email")
+  if (email) {
+    const byEmail = await col.findOne(
+      { status: "paid", "student.email": email },
+      { sort: { paidAt: -1, createdAt: -1 } }
+    );
+    if (byEmail) return stripId(byEmail);
+  }
+  if (phone) {
+    const byPhone = await col.findOne(
+      { status: "paid", "student.phone": phone },
+      { sort: { paidAt: -1, createdAt: -1 } }
+    );
+    if (byPhone) return stripId(byPhone);
+  }
+  return null;
 }
 
 export async function findPendingByEmailOrPhone(options: {

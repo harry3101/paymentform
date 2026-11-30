@@ -191,10 +191,27 @@ export async function POST(request: Request) {
     } catch (err) {
       const code = (err as { code?: number })?.code;
       if (code === 11000) {
-        return apiError(409, "CONFLICT", "Already registered", {
+        const key = (err as { keyPattern?: Record<string, unknown> })
+          ?.keyPattern;
+        const keyStr = key ? Object.keys(key).join(",") : "";
+        // Only treat paid email/phone unique hits as "already registered"
+        if (
+          keyStr.includes("student.email") ||
+          keyStr.includes("student.phone")
+        ) {
+          return apiError(409, "CONFLICT", "Already registered", {
+            requestId,
+            extra: { code: "ALREADY_REGISTERED" },
+            log: { dup: true, key: keyStr },
+          });
+        }
+        securityLog("error", "PENDING_UNIQUE_CONFLICT", {
           requestId,
-          extra: { code: "ALREADY_REGISTERED" },
-          log: { dup: true },
+          key: keyStr,
+        });
+        return apiError(500, "SERVER_ERROR", "Something went wrong", {
+          requestId,
+          log: { dupKey: keyStr || "unknown" },
         });
       }
       throw err;
