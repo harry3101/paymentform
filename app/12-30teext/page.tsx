@@ -226,8 +226,8 @@ export default function OpsPage() {
     setError(null);
     try {
       const res = await fetch(`/api/admin/banners`, { headers });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
         throw new Error(data.error || "Failed to load banners");
       }
       setBanners(data.banners || []);
@@ -243,8 +243,8 @@ export default function OpsPage() {
     setError(null);
     try {
       const res = await fetch(`/api/admin/legal`, { headers });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
         throw new Error(data.error || "Failed to load legal docs");
       }
       const doc = data.docs?.[key];
@@ -273,8 +273,8 @@ export default function OpsPage() {
           body: legalBody,
         }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
         throw new Error(data.error || "Could not save");
       }
       setLegalUpdatedAt(data.doc?.updatedAt || "");
@@ -290,8 +290,8 @@ export default function OpsPage() {
     setError(null);
     try {
       const res = await fetch(`/api/admin/email-template`, { headers });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
         throw new Error(data.error || "Failed to load email template");
       }
       const t = data.template || {};
@@ -327,8 +327,8 @@ export default function OpsPage() {
         headers,
         body: JSON.stringify(emailForm),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
         throw new Error(data.error || "Could not save email template");
       }
       const t = data.template || {};
@@ -356,8 +356,8 @@ export default function OpsPage() {
         headers: { "x-admin-secret": secret },
         body: fd,
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
         throw new Error(data.error || "Upload failed");
       }
       if (kind === "image") {
@@ -406,8 +406,8 @@ export default function OpsPage() {
           editingId ? { id: editingId, ...payload } : payload
         ),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
         throw new Error(data.error || "Could not save banner");
       }
       setBannerForm(EMPTY_FORM);

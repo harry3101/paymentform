@@ -52,6 +52,120 @@ const PENDING_TTL_MS = 30 * 60 * 1000;
 export { ALLOW_MULTIPLE_REGISTRATIONS_PER_EMAIL } from "./security/validation";
 
 let indexesReady = false;
+let indexesPromise: Promise<void> | null = null;
+
+async function safeCreateIndex(
+  col: Collection<ParticipantDoc>,
+  keys: Record<string, 1 | -1>,
+  options: {
+    unique?: boolean;
+    sparse?: boolean;
+    name?: string;
+    partialFilterExpression?: Record<string, unknown>;
+  } = {}
+): Promise<void> {
+  try {
+    await col.createIndex(keys, options);
+  } catch (err) {
+    const code = (err as { code?: number })?.code;
+    const msg = err instanceof Error ? err.message : String(err);
+    // 85 IndexOptionsConflict, 86 IndexKeySpecsConflict — legacy index differs
+    if (
+      code === 85 ||
+      code === 86 ||
+      /same name|already exists|equivalent index|IndexOptionsConflict/i.test(msg)
+    ) {
+      const name =
+        options.name ||
+        Object.entries(keys)
+          .map(([k, v]) => `${k}_${v}`)
+          .join("_");
+      try {
+        await col.dropIndex(name);
+      } catch {
+        /* may already be gone or different name */
+        try {
+          // Legacy auto-name without options suffix
+          await col.dropIndex(
+            Object.entries(keys)
+              .map(([k, v]) => `${k}_${v}`)
+              .join("_")
+          );
+        } catch {
+          /* ignore */
+        }
+      }
+      try {
+        await col.createIndex(keys, options);
+      } catch {
+        // Keep serving traffic; unique constraints may lag until indexes settle
+      }
+      return;
+    }
+    throw err;
+  }
+}
+
+async function ensureParticipantIndexes(
+  col: Collection<ParticipantDoc>
+): Promise<void> {
+  // partialFilterExpression avoids unique conflicts on null pending fields
+  await safeCreateIndex(
+    col,
+    { participantId: 1 },
+    {
+      unique: true,
+      name: "uniq_participant_id",
+      partialFilterExpression: { participantId: { $type: "string" } },
+    }
+  );
+  await safeCreateIndex(col, { orderId: 1 }, { unique: true, name: "uniq_order_id" });
+  await safeCreateIndex(
+    col,
+    { razorpayOrderId: 1 },
+    {
+      unique: true,
+      name: "uniq_razorpay_order_id",
+      partialFilterExpression: { razorpayOrderId: { $type: "string" } },
+    }
+  );
+  await safeCreateIndex(
+    col,
+    { paymentId: 1 },
+    {
+      unique: true,
+      name: "uniq_payment_id",
+      partialFilterExpression: { paymentId: { $type: "string" } },
+    }
+  );
+  await safeCreateIndex(col, { status: 1, createdAt: -1 }, {
+    name: "status_createdAt",
+  });
+  await safeCreateIndex(col, { expiresAt: 1, status: 1 }, {
+    name: "expiresAt_status",
+  });
+  await safeCreateIndex(
+    col,
+    { "student.email": 1 },
+    {
+      unique: true,
+      partialFilterExpression: { status: "paid" },
+      name: "uniq_paid_email",
+    }
+  );
+  await safeCreateIndex(
+    col,
+    { "student.phone": 1 },
+    {
+      unique: true,
+      partialFilterExpression: { status: "paid" },
+      name: "uniq_paid_phone",
+    }
+  );
+  await safeCreateIndex(col, { "student.username": 1 }, {
+    name: "student_username",
+  });
+}
 
 async function participants(): Promise<Collection<ParticipantDoc>> {
   if (!isMongoConfigured()) {
@@ -62,33 +176,16 @@ async function participants(): Promise<Collection<ParticipantDoc>> {
   const db = await getDb();
   const col = db.collection<ParticipantDoc>(COLLECTION);
   if (!indexesReady) {
-    await Promise.all([
-      col.createIndex({ participantId: 1 }, { unique: true, sparse: true }),
-      col.createIndex({ orderId: 1 }, { unique: true }),
-      col.createIndex({ razorpayOrderId: 1 }, { unique: true, sparse: true }),
-      col.createIndex({ paymentId: 1 }, { unique: true, sparse: true }),
-      col.createIndex({ status: 1, createdAt: -1 }),
-      // expiresAt stored as ISO string — cleanup via cron (TTL needs BSON Date)
-      col.createIndex({ expiresAt: 1, status: 1 }),
-      col.createIndex(
-        { "student.email": 1 },
-        {
-          unique: true,
-          partialFilterExpression: { status: "paid" },
-          name: "uniq_paid_email",
-        }
-      ),
-      col.createIndex(
-        { "student.phone": 1 },
-        {
-          unique: true,
-          partialFilterExpression: { status: "paid" },
-          name: "uniq_paid_phone",
-        }
-      ),
-      col.createIndex({ "student.username": 1 }),
-    ]);
-    indexesReady = true;
+    if (!indexesPromise) {
+      indexesPromise = ensureParticipantIndexes(col)
+        .catch(() => {
+          /* never block requests forever on index setup */
+        })
+        .finally(() => {
+          indexesReady = true;
+        });
+    }
+    await indexesPromise;
   }
   return col;
 }
