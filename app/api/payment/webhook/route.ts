@@ -1,21 +1,34 @@
-import { NextResponse } from "next/server";
-import { markPaymentPaid } from "@/lib/payment-store";
+import { finalizePaidRegistration } from "@/lib/payment-finalize";
+import {
+  getPaymentByRazorpayOrderId,
+  markPaymentFailed,
+} from "@/lib/payment-store";
 import { verifyWebhookSignature } from "@/lib/razorpay";
+import { apiError, apiOk, newRequestId } from "@/lib/security/errors";
+import { securityLog } from "@/lib/security/redact";
+import { getDb } from "@/lib/mongodb";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 /**
- * Razorpay webhook — enable payment.captured in dashboard.
+ * Razorpay webhook — payment.captured / payment.failed
  * URL: https://YOUR_DOMAIN/api/payment/webhook
+ * (also acceptable as /api/razorpay-webhook via rewrite in vercel.json)
  */
 export async function POST(request: Request) {
+  const requestId = newRequestId();
   const rawBody = await request.text();
   const signature = request.headers.get("x-razorpay-signature") || "";
 
   if (!verifyWebhookSignature(rawBody, signature)) {
-    return NextResponse.json({ ok: false, error: "Invalid signature" }, { status: 400 });
+    securityLog("alert", "WEBHOOK_BAD_SIGNATURE", { requestId });
+    return apiError(401, "UNAUTHORIZED", "Invalid signature", { requestId });
   }
 
   try {
     const event = JSON.parse(rawBody) as {
+      id?: string;
       event?: string;
       payload?: {
         payment?: {
@@ -23,23 +36,64 @@ export async function POST(request: Request) {
             id?: string;
             order_id?: string;
             status?: string;
+            amount?: number;
+            currency?: string;
           };
         };
       };
     };
 
-    if (event.event === "payment.captured") {
-      const payment = event.payload?.payment?.entity;
-      if (payment?.order_id && payment?.id) {
-        await markPaymentPaid({
-          razorpayOrderId: payment.order_id,
-          paymentId: payment.id,
+    const eventId = String(event.id || "").trim();
+    if (eventId) {
+      const db = await getDb();
+      try {
+        await db.collection<{ _id: string; event?: string; at: string }>(
+          "webhook_events"
+        ).insertOne({
+          _id: eventId,
+          event: event.event,
+          at: new Date().toISOString(),
         });
+      } catch (err) {
+        const code = (err as { code?: number })?.code;
+        if (code === 11000) {
+          securityLog("info", "WEBHOOK_DEDUPED", { requestId, eventId });
+          return apiOk({ deduped: true }, 200, requestId);
+        }
       }
     }
 
-    return NextResponse.json({ ok: true });
+    if (event.event === "payment.captured") {
+      const payment = event.payload?.payment?.entity;
+      if (payment?.order_id && payment?.id) {
+        const reg = await getPaymentByRazorpayOrderId(payment.order_id);
+        if (reg) {
+          const result = await finalizePaidRegistration({
+            orderId: reg.orderId,
+            razorpayOrderId: payment.order_id,
+            razorpayPaymentId: payment.id,
+            source: "webhook",
+            expectedAmountInr: reg.amount,
+            expectedCurrency: reg.currency,
+          });
+          securityLog("info", "WEBHOOK_CAPTURED", {
+            requestId,
+            ok: result.ok,
+            orderId: reg.orderId,
+          });
+        }
+      }
+    }
+
+    if (event.event === "payment.failed") {
+      const payment = event.payload?.payment?.entity;
+      if (payment?.order_id) {
+        await markPaymentFailed({ razorpayOrderId: payment.order_id });
+      }
+    }
+
+    return apiOk({ received: true }, 200, requestId);
   } catch {
-    return NextResponse.json({ ok: false, error: "Bad payload" }, { status: 400 });
+    return apiError(400, "INVALID_REQUEST", "Bad payload", { requestId });
   }
 }

@@ -1,8 +1,39 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+function securityHeaders(res: NextResponse): NextResponse {
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  res.headers.set("X-Frame-Options", "DENY");
+  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.headers.set(
+    "Permissions-Policy",
+    "camera=(), microphone=(), geolocation=()"
+  );
+  res.headers.set(
+    "Strict-Transport-Security",
+    "max-age=63072000; includeSubDomains; preload"
+  );
+  // Allow Razorpay Checkout frames + scripts
+  res.headers.set(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "font-src 'self' data:",
+      "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
+      "frame-src https://api.razorpay.com https://checkout.razorpay.com",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join("; ")
+  );
+  return res;
+}
+
 /**
- * Optional CORS for same-site tooling. Admin UI is same-origin (/12-30teext).
+ * CORS (own origin only) + security headers for API routes.
  */
 export function middleware(request: NextRequest) {
   const origin = request.headers.get("origin") || "";
@@ -26,7 +57,16 @@ export function middleware(request: NextRequest) {
         "Content-Type, x-admin-secret, x-order-access-token"
       );
     }
-    return preflight;
+    return securityHeaders(preflight);
+  }
+
+  if (origin && !isAllowed) {
+    return securityHeaders(
+      NextResponse.json(
+        { ok: false, error: "UNAUTHORIZED", message: "Origin not allowed" },
+        { status: 403 }
+      )
+    );
   }
 
   const response = NextResponse.next();
@@ -41,14 +81,12 @@ export function middleware(request: NextRequest) {
       "Content-Type, x-admin-secret, x-order-access-token"
     );
   }
-  return response;
+  return securityHeaders(response);
 }
 
 export const config = {
   matcher: [
-    "/api/admin/:path*",
-    "/api/banners",
-    "/api/legal",
-    "/api/payment/:path*",
+    "/api/:path*",
+    "/((?!_next/static|_next/image|favicon.ico).*)",
   ],
 };

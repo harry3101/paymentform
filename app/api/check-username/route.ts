@@ -1,44 +1,63 @@
-import { NextResponse } from "next/server";
 import { isUsernameTaken } from "@/lib/payment-store";
+import { apiError, apiOk, newRequestId } from "@/lib/security/errors";
+import { z } from "zod";
+
+export const runtime = "nodejs";
+
+const schema = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .transform((v) => v.replace(/^@/, "").toLowerCase())
+      .pipe(z.string().regex(/^[a-z0-9_]{3,24}$/)),
+  })
+  .strict();
 
 /**
- * GET /api/check-username?username=foo
- * Live username availability for the registration form.
+ * POST /api/check-username — body: { username }
+ * Username is not email/phone PII, but keep it out of query strings anyway.
  */
-export async function GET(request: Request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const username = String(searchParams.get("username") || "")
-      .trim()
-      .replace(/^@/, "")
-      .toLowerCase();
-
-    if (!username) {
-      return NextResponse.json({
-        ok: true,
-        available: false,
-        error: "Username is required",
-      });
-    }
-
-    if (!/^[a-z0-9_]{3,24}$/.test(username)) {
-      return NextResponse.json({
-        ok: true,
-        available: false,
-        error: "Use 3–24 characters: letters, numbers, or underscore only.",
-      });
-    }
-
-    const taken = await isUsernameTaken(username);
-    return NextResponse.json({
-      ok: true,
-      username,
-      available: !taken,
-      error: taken ? "Username already taken" : null,
+export async function POST(request: Request) {
+  const requestId = newRequestId();
+  if (request.headers.get("content-type")?.includes("application/json") !== true) {
+    return apiError(415, "INVALID_REQUEST", "Unsupported content type", {
+      requestId,
     });
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Could not check username";
-    return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }
+
+  try {
+    const raw = await request.json().catch(() => null);
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) {
+      return apiOk(
+        {
+          available: false,
+          error: "Use 3–24 characters: letters, numbers, or underscore only.",
+        },
+        200,
+        requestId
+      );
+    }
+
+    const username = parsed.data.username;
+    const taken = await isUsernameTaken(username);
+    return apiOk(
+      {
+        username,
+        available: !taken,
+        error: taken ? "Username already taken" : null,
+      },
+      200,
+      requestId
+    );
+  } catch {
+    return apiError(500, "SERVER_ERROR", "Something went wrong", { requestId });
+  }
+}
+
+export async function GET() {
+  return apiError(405, "INVALID_REQUEST", "Use POST with a JSON body", {
+    requestId: newRequestId(),
+  });
 }

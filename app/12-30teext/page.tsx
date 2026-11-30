@@ -825,12 +825,74 @@ export default function OpsPage() {
               >
                 <option value="paid">Paid only</option>
                 <option value="">All</option>
+                <option value="pending_payment">Pending payment</option>
                 <option value="created">Created</option>
                 <option value="pending">Pending</option>
                 <option value="failed">Failed</option>
+                <option value="expired">Expired</option>
               </select>
               <button className="btn secondary" type="button" onClick={() => loadPayments()}>
                 Refresh
+              </button>
+              <button
+                className="btn secondary"
+                type="button"
+                onClick={() => {
+                  const cell = (v: unknown) => {
+                    const raw = v == null ? "" : String(v);
+                    const escaped = raw.replace(/"/g, '""');
+                    const formula = /^[=+\-@]/.test(escaped)
+                      ? `'${escaped}`
+                      : escaped;
+                    return /[",\n\r]/.test(formula) || formula.startsWith("'")
+                      ? `"${formula}"`
+                      : formula;
+                  };
+                  const header = [
+                    "participantId",
+                    "fullName",
+                    "username",
+                    "email",
+                    "phone",
+                    "college",
+                    "courseYear",
+                    "amount",
+                    "status",
+                    "paymentId",
+                    "paidAt",
+                    "notes",
+                  ];
+                  const rows = payments.map((p) =>
+                    [
+                      p.participantId,
+                      p.student.fullName,
+                      p.student.username,
+                      p.student.email,
+                      p.student.phone,
+                      p.student.college,
+                      p.student.courseYear,
+                      p.amount,
+                      p.status,
+                      p.paymentId,
+                      p.paidAt,
+                      p.student.notes,
+                    ]
+                      .map(cell)
+                      .join(",")
+                  );
+                  const csv = [header.join(","), ...rows].join("\n");
+                  const blob = new Blob([csv], {
+                    type: "text/csv;charset=utf-8",
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `participants-${statusFilter || "all"}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+              >
+                Export CSV
               </button>
             </div>
           </div>
