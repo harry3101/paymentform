@@ -3,6 +3,7 @@ import {
   createPaymentSchema,
   normalizeEmail,
   normalizePhoneE164,
+  phoneLast10,
   submitSchema,
   verifyPaymentSchema,
 } from "@/lib/security/validation";
@@ -104,6 +105,14 @@ describe("phone / email normalize", () => {
     expect(normalizePhoneE164("9876543210")).toBe("+919876543210");
     expect(normalizePhoneE164("+91 98765 43210")).toBe("+919876543210");
     expect(normalizePhoneE164("98...")).toBeNull();
+  });
+
+  it("matches phones by last 10 digits only", () => {
+    expect(phoneLast10("+919876543210")).toBe("9876543210");
+    expect(phoneLast10("9876543210")).toBe("9876543210");
+    expect(phoneLast10("+91 98765 43210")).toBe("9876543210");
+    expect(phoneLast10("09876543210")).toBe("9876543210");
+    expect(phoneLast10("12345")).toBeNull();
   });
 });
 

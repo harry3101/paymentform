@@ -21,6 +21,7 @@ import { securityLog } from "@/lib/security/redact";
 import {
   createPaymentSchema,
   normalizePhoneE164,
+  phoneLast10,
   zodFieldErrors,
 } from "@/lib/security/validation";
 
@@ -107,10 +108,16 @@ export async function POST(request: Request) {
         phone: phoneE164,
       });
       if (existingPaid) {
+        const paidLast10 =
+          existingPaid.student.phoneLast10 ||
+          phoneLast10(existingPaid.student.phone);
+        const sameEmail = existingPaid.student.email === data.email;
+        const samePhone =
+          Boolean(paidLast10) &&
+          paidLast10 === (phoneLast10(phoneE164) || phoneLast10(data.phone));
         return apiError(409, "CONFLICT", "Already registered", {
           requestId,
-          field:
-            existingPaid.student.email === data.email ? "email" : "phone",
+          field: sameEmail ? "email" : samePhone ? "phone" : "email",
           extra: { code: "ALREADY_REGISTERED" },
         });
       }
@@ -140,11 +147,21 @@ export async function POST(request: Request) {
       });
     }
 
+    const last10 = phoneLast10(phoneE164) || phoneLast10(data.phone);
+    if (!last10) {
+      return apiError(400, "INVALID_REQUEST", "Please check your input", {
+        requestId,
+        field: "phone",
+        fields: ["phone"],
+      });
+    }
+
     const student = {
       fullName: data.fullName,
       username: data.username,
       email: data.email,
       phone: phoneE164,
+      phoneLast10: last10,
       college: data.college,
       courseYear: data.courseYear,
       notes: data.notes || "",
@@ -197,7 +214,8 @@ export async function POST(request: Request) {
         // Only treat paid email/phone unique hits as "already registered"
         if (
           keyStr.includes("student.email") ||
-          keyStr.includes("student.phone")
+          keyStr.includes("student.phone") ||
+          keyStr.includes("phoneLast10")
         ) {
           return apiError(409, "CONFLICT", "Already registered", {
             requestId,

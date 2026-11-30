@@ -11,6 +11,7 @@ import { apiError, apiOk, newRequestId } from "@/lib/security/errors";
 import { securityLog } from "@/lib/security/redact";
 import {
   normalizePhoneE164,
+  phoneLast10,
   submitSchema,
   zodFieldErrors,
 } from "@/lib/security/validation";
@@ -80,10 +81,17 @@ export async function POST(request: Request) {
 
     const email = body.email;
     const phone = normalizePhoneE164(body.phone);
+    const submitLast10 = phoneLast10(phone || body.phone);
+    const orderLast10 =
+      order.student.phoneLast10 || phoneLast10(order.student.phone);
     if (order.student.email && order.student.email !== email) {
       return apiError(403, "UNAUTHORIZED", "Not allowed", { requestId });
     }
-    if (phone && order.student.phone && order.student.phone !== phone) {
+    if (
+      submitLast10 &&
+      orderLast10 &&
+      submitLast10 !== orderLast10
+    ) {
       return apiError(403, "UNAUTHORIZED", "Not allowed", { requestId });
     }
 

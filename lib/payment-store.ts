@@ -28,7 +28,10 @@ export interface PaymentOrder {
     fullName: string;
     username?: string;
     email: string;
+    /** Display / E.164 storage */
     phone: string;
+    /** Last 10 digits for duplicate matching (no country code) */
+    phoneLast10?: string;
     college: string;
     courseYear: string;
     notes: string;
@@ -176,15 +179,50 @@ async function ensureParticipantIndexes(
       name: "uniq_paid_email",
     }
   );
+  // Unique on last-10 digits for paid only (country code ignored)
   await safeCreateIndex(
     col,
-    { "student.phone": 1 },
+    { "student.phoneLast10": 1 },
     {
       unique: true,
-      partialFilterExpression: { status: "paid" },
-      name: "uniq_paid_phone",
+      partialFilterExpression: {
+        status: "paid",
+        "student.phoneLast10": { $type: "string" },
+      },
+      name: "uniq_paid_phone_last10",
     }
   );
+  try {
+    await col.dropIndex("uniq_paid_phone");
+  } catch {
+    /* old index may not exist */
+  }
+
+  // Best-effort backfill for legacy paid rows
+  try {
+    const legacy = await col
+      .find({
+        status: "paid",
+        $or: [
+          { "student.phoneLast10": { $exists: false } },
+          { "student.phoneLast10": null },
+          { "student.phoneLast10": "" },
+        ],
+      })
+      .project({ _id: 1, "student.phone": 1 })
+      .limit(2000)
+      .toArray();
+    for (const doc of legacy) {
+      const digits = String(doc.student?.phone || "").replace(/\D/g, "");
+      if (digits.length < 10) continue;
+      await col.updateOne(
+        { _id: doc._id },
+        { $set: { "student.phoneLast10": digits.slice(-10) } }
+      );
+    }
+  } catch {
+    /* non-fatal */
+  }
   await safeCreateIndex(col, { "student.username": 1 }, {
     name: "student_username",
   });
@@ -434,15 +472,20 @@ export function createLocalOrderId(): string {
   return `ord_${randomBytes(12).toString("hex")}`;
 }
 
+function last10FromPhone(phone: string | undefined | null): string | null {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  return digits.slice(-10);
+}
+
 export async function findExistingPaidRegistration(options: {
   email?: string;
   phone?: string;
 }): Promise<PaymentOrder | null> {
   const col = await participants();
   const email = options.email?.trim().toLowerCase();
-  const phone = options.phone?.trim();
+  const last10 = last10FromPhone(options.phone);
 
-  // Prefer exact email match first (avoid phone-only hits looking like "every email")
   if (email) {
     const byEmail = await col.findOne(
       { status: "paid", "student.email": email },
@@ -450,12 +493,24 @@ export async function findExistingPaidRegistration(options: {
     );
     if (byEmail) return stripId(byEmail);
   }
-  if (phone) {
-    const byPhone = await col.findOne(
-      { status: "paid", "student.phone": phone },
+
+  if (last10) {
+    const byLast10 = await col.findOne(
+      { status: "paid", "student.phoneLast10": last10 },
       { sort: { paidAt: -1, createdAt: -1 } }
     );
-    if (byPhone) return stripId(byPhone);
+    if (byLast10) return stripId(byLast10);
+
+    // Legacy rows without phoneLast10: match any paid phone ending in same 10 digits
+    const legacy = await col
+      .find({ status: "paid" })
+      .sort({ paidAt: -1, createdAt: -1 })
+      .limit(2000)
+      .toArray();
+    const hit = legacy.find(
+      (d) => last10FromPhone(d.student?.phone) === last10
+    );
+    if (hit) return stripId(hit);
   }
   return null;
 }
@@ -466,6 +521,12 @@ export async function findPendingByEmailOrPhone(options: {
 }): Promise<PaymentOrder | null> {
   const col = await participants();
   const now = new Date().toISOString();
+  const last10 = last10FromPhone(options.phone);
+
+  const orPhone: Filter<ParticipantDoc>[] = [];
+  if (options.phone) orPhone.push({ "student.phone": options.phone });
+  if (last10) orPhone.push({ "student.phoneLast10": last10 });
+
   const doc = await col.findOne(
     {
       status: { $in: ["pending_payment", "created", "pending"] },
@@ -480,7 +541,7 @@ export async function findPendingByEmailOrPhone(options: {
         {
           $or: [
             { "student.email": options.email },
-            { "student.phone": options.phone },
+            ...(orPhone.length ? orPhone : []),
           ],
         },
       ],
@@ -489,7 +550,29 @@ export async function findPendingByEmailOrPhone(options: {
   );
   const order = stripId(doc);
   if (order && isExpired(order)) return null;
-  return order;
+  if (order) return order;
+
+  // Legacy pending without phoneLast10
+  if (!last10) return null;
+  const pending = await col
+    .find({
+      status: { $in: ["pending_payment", "created", "pending"] },
+      $or: [
+        { expiresAt: null },
+        { expiresAt: { $exists: false } },
+        { expiresAt: { $gt: now } },
+      ],
+    })
+    .sort({ createdAt: -1 })
+    .limit(500)
+    .toArray();
+  const hit = pending.find(
+    (d) =>
+      last10FromPhone(d.student?.phone) === last10 ||
+      d.student?.email === options.email
+  );
+  if (hit && !isExpired(stripId(hit)!)) return stripId(hit);
+  return null;
 }
 
 export async function isUsernameTaken(

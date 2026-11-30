@@ -21,6 +21,16 @@ export function normalizePhoneE164(
   return parsed.format("E.164");
 }
 
+/**
+ * Last 10 national digits — used for duplicate matching (ignore country code).
+ * "+91 98765 43210", "09876543210", "9876543210" → "9876543210"
+ */
+export function phoneLast10(phone: string): string | null {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (digits.length < 10) return null;
+  return digits.slice(-10);
+}
+
 export const createPaymentSchema = z
   .object({
     fullName: z
