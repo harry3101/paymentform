@@ -197,9 +197,17 @@ export default function OpsPage() {
       const res = await fetch(`/api/admin/payments${q}`, {
         headers: { "x-admin-secret": nextSecret },
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || "Failed to load payments");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        const msg =
+          data?.message ||
+          data?.error ||
+          (res.status === 401
+            ? "Wrong admin secret"
+            : res.status === 403
+              ? "Origin not allowed — check NEXT_PUBLIC_APP_URL on Vercel"
+              : "Failed to load payments");
+        throw new Error(msg);
       }
       setPayments(data.payments || []);
       setSummary(data.summary || { total: 0, paid: 0, totalPaidAmount: 0 });

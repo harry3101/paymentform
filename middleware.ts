@@ -33,15 +33,39 @@ function securityHeaders(res: NextResponse): NextResponse {
 }
 
 /**
+ * Own origin + configured allow-list.
+ * Always include the host serving this request so Vercel/custom domains
+ * work even when NEXT_PUBLIC_APP_URL is missing or still localhost.
+ */
+function allowedOrigins(request: NextRequest): Set<string> {
+  const allowed = new Set<string>();
+
+  // Same deployment the browser is talking to
+  allowed.add(request.nextUrl.origin);
+
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").trim().replace(/\/$/, "");
+  if (appUrl) allowed.add(appUrl);
+
+  const vercelUrl = (process.env.VERCEL_URL || "").trim().replace(/^https?:\/\//, "");
+  if (vercelUrl) allowed.add(`https://${vercelUrl}`);
+
+  for (const part of (process.env.ALLOWED_ORIGINS || "").split(",")) {
+    const o = part.trim().replace(/\/$/, "");
+    if (o) allowed.add(o);
+  }
+
+  allowed.add("http://localhost:3000");
+  allowed.add("http://127.0.0.1:3000");
+
+  return allowed;
+}
+
+/**
  * CORS (own origin only) + security headers for API routes.
  */
 export function middleware(request: NextRequest) {
   const origin = request.headers.get("origin") || "";
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/$/, "");
-  const allowed = new Set(
-    [appUrl, "http://localhost:3000", "http://127.0.0.1:3000"].filter(Boolean)
-  );
-
+  const allowed = allowedOrigins(request);
   const isAllowed = !origin || allowed.has(origin);
 
   if (request.method === "OPTIONS") {
