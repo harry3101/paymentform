@@ -96,17 +96,27 @@ export async function POST(request: Request) {
     }
 
     const updated = await markOrderSubmitted(order.orderId);
-    const finalOrder = updated || { ...order, submitted: true };
+    // Re-load so participantId is always present for the confirmation mail
+    const reloaded = await getPaymentByOrderId(order.orderId);
+    const finalOrder =
+      reloaded || updated || { ...order, submitted: true };
 
     let emailSent = false;
-    if (isMailConfigured() && finalOrder.participantId) {
-      const mail = await sendParticipantConfirmationEmail(finalOrder);
-      emailSent = mail.sent;
-      if (!mail.sent) {
-        securityLog("warn", "SUBMIT_EMAIL_FAIL", {
+    if (isMailConfigured()) {
+      if (!finalOrder.participantId) {
+        securityLog("error", "SUBMIT_MISSING_PARTICIPANT_ID", {
           requestId,
-          err: mail.error,
+          orderId: order.orderId,
         });
+      } else {
+        const mail = await sendParticipantConfirmationEmail(finalOrder);
+        emailSent = mail.sent;
+        if (!mail.sent) {
+          securityLog("warn", "SUBMIT_EMAIL_FAIL", {
+            requestId,
+            err: mail.error,
+          });
+        }
       }
     }
 

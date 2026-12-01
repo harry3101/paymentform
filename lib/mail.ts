@@ -74,11 +74,12 @@ function buildParticipantContent(
   const subject = applyVars(template.subject, order);
   const username = (order.student.username || "").replace(/^@/, "");
 
+  const participantId = order.participantId || "—";
   const registrationLines = [
     "Registration details",
-    `Name: ${order.student.fullName}`,
+    `Participant ID: ${participantId}`,
     `Username: ${username ? `@${username}` : "—"}`,
-    `Participant ID: ${order.participantId || "—"}`,
+    `Name: ${order.student.fullName}`,
     `Email: ${order.student.email}`,
     `Phone: ${order.student.phone}`,
   ];
@@ -134,9 +135,9 @@ function buildParticipantContent(
     <div style="white-space:pre-wrap;font-size:15px">${escapeHtml(thankYou)}</div>
     <div style="margin:20px 0;padding:14px 16px;border-radius:12px;background:#f4f7f6;border:1px solid #d5e0e3">
       <div style="font-weight:700;margin-bottom:8px">Registration details</div>
-      <div>Name: <strong>${escapeHtml(order.student.fullName)}</strong></div>
+      <div style="font-size:18px;margin:6px 0 12px">Participant ID: <strong style="letter-spacing:0.06em">${escapeHtml(participantId)}</strong></div>
       <div>Username: <strong>${escapeHtml(username ? `@${username}` : "—")}</strong></div>
-      <div>Participant ID: <strong>${escapeHtml(order.participantId || "—")}</strong></div>
+      <div>Name: <strong>${escapeHtml(order.student.fullName)}</strong></div>
       <div>Email: ${escapeHtml(order.student.email || "—")}</div>
       <div>Phone: ${escapeHtml(order.student.phone || "—")}</div>
     </div>

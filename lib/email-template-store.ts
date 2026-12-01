@@ -32,7 +32,7 @@ const DOC_ID = "participant_confirmation";
 export const DEFAULT_PARTICIPANT_EMAIL_TEMPLATE: ParticipantEmailTemplate = {
   subject: "Thank you for registering — Curious Rabit",
   thankYouMessage:
-    "Hi {{name}},\n\nThank you for registering with Curious Rabit. Your payment was received successfully.\n\nYour username: {{username}}\nYour participant ID: {{participantId}}",
+    "Hi {{name}},\n\nThank you for registering with Curious Rabit. Your payment was received successfully.\n\nYour details:\nParticipant ID: {{participantId}}\nUsername: {{username}}",
   showPaymentReceipt: true,
   receiptTitle: "Payment receipt",
   whatsappUrl: "https://chat.whatsapp.com/BLujm0YLBSZFI6uqpl6hTz",

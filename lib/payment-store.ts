@@ -251,9 +251,15 @@ async function participants(): Promise<Collection<ParticipantDoc>> {
   return col;
 }
 
-function stripId(doc: ParticipantDoc | null): PaymentOrder | null {
+function stripId(doc: ParticipantDoc | null | { value?: ParticipantDoc | null }): PaymentOrder | null {
   if (!doc) return null;
-  const { _id: _ignored, ...rest } = doc;
+  // Older driver shapes returned { value: doc }
+  const raw =
+    typeof doc === "object" && "value" in doc && !("orderId" in doc)
+      ? (doc.value as ParticipantDoc | null)
+      : (doc as ParticipantDoc);
+  if (!raw) return null;
+  const { _id: _ignored, ...rest } = raw;
   return rest as PaymentOrder;
 }
 
