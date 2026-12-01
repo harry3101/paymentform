@@ -52,9 +52,16 @@ function normalize(
   const d = DEFAULT_PARTICIPANT_EMAIL_TEMPLATE;
   return {
     subject: String(raw?.subject ?? d.subject).trim() || d.subject,
-    thankYouMessage:
-      String(raw?.thankYouMessage ?? d.thankYouMessage).trim() ||
-      d.thankYouMessage,
+    thankYouMessage: (() => {
+      let msg =
+        String(raw?.thankYouMessage ?? d.thankYouMessage).trim() ||
+        d.thankYouMessage;
+      // Ensure participant ID placeholder exists even if admin omitted it
+      if (!/\{\{\s*participantId\s*\}\}/i.test(msg)) {
+        msg = `${msg}\n\nParticipant ID: {{participantId}}\nUsername: {{username}}`;
+      }
+      return msg;
+    })(),
     showPaymentReceipt: raw?.showPaymentReceipt !== false,
     receiptTitle:
       String(raw?.receiptTitle ?? d.receiptTitle).trim() || d.receiptTitle,
