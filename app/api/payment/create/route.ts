@@ -92,7 +92,7 @@ export async function POST(request: Request) {
       windowMs: 60_000,
     });
     const rlPhone = rateLimit({
-      key: `pay-create:phone:${phoneE164}`,
+      key: `pay-create:phone:${phoneLast10(phoneE164) || phoneE164}`,
       limit: 5,
       windowMs: 60_000,
     });

@@ -314,9 +314,9 @@ export default function StudentParticipationForm() {
           couponCode: appliedCoupon || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
-      if (!res.ok || !data.ok) {
+      if (!res.ok || !data?.ok) {
         if (data?.code === "USERNAME_TAKEN") {
           setUsernameTaken(true);
           setErrors((prev) => ({
@@ -423,12 +423,48 @@ export default function StudentParticipationForm() {
               setIsPaying(false);
               return;
             }
+            const paidOrderId = verifyData.orderId || pendingRef;
+            const paidToken =
+              verifyData.accessToken || pendingToken;
             markPaymentSuccess(
-              verifyData.orderId || pendingRef,
-              verifyData.accessToken || pendingToken,
+              paidOrderId,
+              paidToken,
               response.razorpay_payment_id,
               verifyData.participantId || null
             );
+
+            // Finalize registration + send confirmation mail (with username)
+            try {
+              const submitRes = await fetch("/api/submit", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  fullName: form.fullName.trim(),
+                  username: form.username
+                    .trim()
+                    .replace(/^@/, "")
+                    .toLowerCase(),
+                  email: form.email.trim().toLowerCase(),
+                  phone: form.phone.trim(),
+                  college: form.college.trim(),
+                  courseYear: form.courseYear.trim(),
+                  notes: form.notes.trim(),
+                  orderId: paidOrderId,
+                  accessToken: paidToken,
+                }),
+              });
+              const submitData = await submitRes.json().catch(() => null);
+              if (submitRes.ok && submitData?.ok) {
+                if (submitData.participantId) {
+                  setParticipantId(submitData.participantId);
+                }
+                sessionStorage.removeItem(PAYMENT_SESSION_KEY);
+                setSubmitted(true);
+                setForm(INITIAL_FORM);
+              }
+            } catch {
+              /* user can still click Submit manually */
+            }
           } catch {
             setPayError("Verification network error.");
             setPaymentPhase("error");

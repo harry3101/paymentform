@@ -55,8 +55,13 @@ function absoluteUrl(url: string): string {
 }
 
 function applyVars(text: string, order: PaymentOrder): string {
+  const username = (order.student.username || "").replace(/^@/, "");
   return text
     .replaceAll("{{name}}", order.student.fullName)
+    .replaceAll("{{username}}", username ? `@${username}` : "—")
+    .replaceAll("{{participantId}}", order.participantId || "—")
+    .replaceAll("{{email}}", order.student.email || "—")
+    .replaceAll("{{phone}}", order.student.phone || "—")
     .replaceAll("{{amount}}", String(order.amount))
     .replaceAll("{{paymentId}}", order.paymentId || "—");
 }
@@ -67,6 +72,16 @@ function buildParticipantContent(
 ): { subject: string; text: string; html: string } {
   const thankYou = applyVars(template.thankYouMessage, order);
   const subject = applyVars(template.subject, order);
+  const username = (order.student.username || "").replace(/^@/, "");
+
+  const registrationLines = [
+    "Registration details",
+    `Name: ${order.student.fullName}`,
+    `Username: ${username ? `@${username}` : "—"}`,
+    `Participant ID: ${order.participantId || "—"}`,
+    `Email: ${order.student.email}`,
+    `Phone: ${order.student.phone}`,
+  ];
 
   const receiptLines: string[] = [];
   if (template.showPaymentReceipt) {
@@ -97,6 +112,8 @@ function buildParticipantContent(
   const text = [
     thankYou,
     "",
+    ...registrationLines,
+    "",
     ...receiptLines,
     receiptLines.length ? "" : null,
     ...linkLines,
@@ -115,6 +132,14 @@ function buildParticipantContent(
         : ""
     }
     <div style="white-space:pre-wrap;font-size:15px">${escapeHtml(thankYou)}</div>
+    <div style="margin:20px 0;padding:14px 16px;border-radius:12px;background:#f4f7f6;border:1px solid #d5e0e3">
+      <div style="font-weight:700;margin-bottom:8px">Registration details</div>
+      <div>Name: <strong>${escapeHtml(order.student.fullName)}</strong></div>
+      <div>Username: <strong>${escapeHtml(username ? `@${username}` : "—")}</strong></div>
+      <div>Participant ID: <strong>${escapeHtml(order.participantId || "—")}</strong></div>
+      <div>Email: ${escapeHtml(order.student.email || "—")}</div>
+      <div>Phone: ${escapeHtml(order.student.phone || "—")}</div>
+    </div>
     ${
       template.showPaymentReceipt
         ? `<div style="margin:20px 0;padding:14px 16px;border-radius:12px;background:#f4f7f6;border:1px solid #d5e0e3">
@@ -290,7 +315,7 @@ export async function sendParticipantConfirmationEmail(
             `Payment ID: ${order.paymentId || "—"}`,
             `Order ID: ${order.orderId}`,
           ].join("\n"),
-          html: `<p>New participant <strong>${escapeHtml(order.participantId || "—")}</strong> — ${escapeHtml(order.student.fullName)} (${escapeHtml(order.student.email)})</p>`,
+          html: `<p>New participant <strong>${escapeHtml(order.participantId || "—")}</strong> — ${escapeHtml(order.student.fullName)} (@${escapeHtml((order.student.username || "").replace(/^@/, "") || "—")}) · ${escapeHtml(order.student.email)}</p>`,
         });
       } catch (adminErr) {
         /* redacted */

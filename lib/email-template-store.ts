@@ -3,7 +3,7 @@ import { getDb, isMongoConfigured } from "./mongodb";
 
 export interface ParticipantEmailTemplate {
   subject: string;
-  /** Main thank-you body (plain text; {{name}} supported) */
+  /** Main thank-you body (plain text; {{name}}, {{username}}, {{participantId}} supported) */
   thankYouMessage: string;
   /** Include payment receipt block */
   showPaymentReceipt: boolean;
@@ -32,7 +32,7 @@ const DOC_ID = "participant_confirmation";
 export const DEFAULT_PARTICIPANT_EMAIL_TEMPLATE: ParticipantEmailTemplate = {
   subject: "Thank you for registering — Curious Rabit",
   thankYouMessage:
-    "Hi {{name}},\n\nThank you for registering with Curious Rabit. Your payment was received successfully.",
+    "Hi {{name}},\n\nThank you for registering with Curious Rabit. Your payment was received successfully.\n\nYour username: {{username}}\nYour participant ID: {{participantId}}",
   showPaymentReceipt: true,
   receiptTitle: "Payment receipt",
   whatsappUrl: "https://chat.whatsapp.com/BLujm0YLBSZFI6uqpl6hTz",
