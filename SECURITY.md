@@ -56,3 +56,19 @@ Prefer Referrer-Policy `strict-origin-when-cross-origin` (set in middleware). Do
 - `ALLOW_MULTIPLE_REGISTRATIONS_PER_EMAIL=false` — safest default; flip only if event policy allows multiples.
 - Rate limit is in-memory (per serverless instance). Wire Upstash when `UPSTASH_REDIS_REST_URL` is available.
 - Mongo “transaction” boundary is atomic `findOneAndUpdate` + unique indexes (Atlas). Full multi-doc sessions can be added if a separate Payments collection is introduced later.
+
+## Assessment report cross-check (29 Nov 2026)
+
+| Report finding | Status | Notes |
+| --- | --- | --- |
+| 01 Payment replay / missing idempotency | **Fixed** | `uniq_payment_id` present; replay returns same registration (`replay:true`) without new participant / entitlement |
+| 02 Pre-payment participant ID / token | **Fixed** | Create returns `pendingRef`/`pendingToken` only; submit requires `status=paid`; 30m expiry + cron cleanup |
+| 03 Duplicate email/phone | **Fixed at API** / **DB unique pending** | App blocks paid duplicates (email + last-10 phone). Partial unique indexes `uniq_paid_email` / `uniq_paid_phone_last10` cannot be created until legacy paid duplicates are manually resolved (`npm run report:duplicates`) |
+| 04 PII in Razorpay URL | **N/A (provider)** | Razorpay Checkout SDK–controlled; our APIs use POST bodies; logs redacted; noted in SECURITY.md |
+| 05 Mass assignment | **Fixed** | zod `.strict()` rejects `role`/`amount`/`status` etc. |
+| 06 Stored XSS / HTML name | **Fixed** | Name rejects `<>`; React text escaping; email HTML escaped; CSP headers |
+| 07 Verbose notes error | **Fixed** | Generic `INVALID_REQUEST` + `requestId`; notes optional string, no key:value leak |
+
+### Residual ops task (Finding 03 DB constraint)
+
+Run `node scripts/report-duplicate-participants.mjs`, keep one paid row per email / last-10 phone, then `npm run migrate:indexes` so `uniq_paid_email` and `uniq_paid_phone_last10` can be created.
