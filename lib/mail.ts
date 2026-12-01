@@ -61,54 +61,38 @@ function usernameOf(order: PaymentOrder): string {
   return (order.student.username || "").replace(/^@/, "");
 }
 
-function participantIdOf(order: PaymentOrder): string {
-  const id = String(order.participantId || "").trim();
-  return id || "—";
-}
-
-/** Replace template placeholders (case-insensitive keys). */
+/** Replace template placeholders. Participant ID is intentionally NOT shown to participants. */
 export function applyVars(text: string, order: PaymentOrder): string {
   const username = usernameOf(order);
-  const participantId = participantIdOf(order);
-  return String(text || "")
-    .replace(/\{\{\s*name\s*\}\}/gi, order.student.fullName || "—")
-    .replace(
-      /\{\{\s*username\s*\}\}/gi,
-      username ? `@${username}` : "—"
-    )
-    .replace(/\{\{\s*participantId\s*\}\}/gi, participantId)
-    .replace(/\{\{\s*participant_id\s*\}\}/gi, participantId)
-    .replace(/\{\{\s*email\s*\}\}/gi, order.student.email || "—")
-    .replace(/\{\{\s*phone\s*\}\}/gi, order.student.phone || "—")
-    .replace(/\{\{\s*amount\s*\}\}/gi, String(order.amount))
-    .replace(/\{\{\s*paymentId\s*\}\}/gi, order.paymentId || "—");
+  return (
+    String(text || "")
+      .replace(/\{\{\s*name\s*\}\}/gi, order.student.fullName || "—")
+      .replace(
+        /\{\{\s*username\s*\}\}/gi,
+        username ? `@${username}` : "—"
+      )
+      // Strip participant-id placeholders from participant-facing mail
+      .replace(/\{\{\s*participantId\s*\}\}/gi, "")
+      .replace(/\{\{\s*participant_id\s*\}\}/gi, "")
+      .replace(/^\s*Participant ID:\s*$/gim, "")
+      .replace(/Participant ID:\s*\n/gi, "")
+      .replace(/\{\{\s*email\s*\}\}/gi, order.student.email || "—")
+      .replace(/\{\{\s*phone\s*\}\}/gi, order.student.phone || "—")
+      .replace(/\{\{\s*amount\s*\}\}/gi, String(order.amount))
+      .replace(/\{\{\s*paymentId\s*\}\}/gi, order.paymentId || "—")
+  );
 }
 
 /**
- * Always injects Participant ID + Username at the top so admin templates
- * cannot omit them.
+ * Participant confirmation mail — username only (no participant ID).
  */
 export function buildParticipantContent(
   order: PaymentOrder,
   template: ParticipantEmailTemplate
 ): { subject: string; text: string; html: string } {
   const username = usernameOf(order);
-  const participantId = participantIdOf(order);
   const thankYou = applyVars(template.thankYouMessage, order);
-
-  // Force ID into subject even if template subject omits it
-  let subject = applyVars(template.subject, order);
-  if (
-    participantId !== "—" &&
-    !subject.toLowerCase().includes(participantId.toLowerCase())
-  ) {
-    subject = `${subject} · ID ${participantId}`;
-  }
-
-  const identityText = [
-    `Participant ID: ${participantId}`,
-    `Username: ${username ? `@${username}` : "—"}`,
-  ].join("\n");
+  const subject = applyVars(template.subject, order);
 
   const receiptLines: string[] = [];
   if (template.showPaymentReceipt) {
@@ -137,10 +121,10 @@ export function buildParticipantContent(
   }
 
   const text = [
-    identityText,
-    "",
     thankYou,
     "",
+    "Registration details",
+    `Username: ${username ? `@${username}` : "—"}`,
     `Name: ${order.student.fullName}`,
     `Email: ${order.student.email}`,
     `Phone: ${order.student.phone}`,
@@ -163,14 +147,12 @@ export function buildParticipantContent(
         : ""
     }
     <div style="margin:0 0 18px;padding:16px 18px;border-radius:12px;background:#12262c;color:#fff">
-      <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.75;margin-bottom:6px">Your Participant ID</div>
-      <div style="font-size:28px;font-weight:800;letter-spacing:0.08em;font-family:Consolas,Monaco,monospace">${escapeHtml(participantId)}</div>
-      <div style="margin-top:10px;font-size:15px">Username: <strong>${escapeHtml(username ? `@${username}` : "—")}</strong></div>
+      <div style="font-size:12px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.75;margin-bottom:6px">Your username</div>
+      <div style="font-size:22px;font-weight:800">${escapeHtml(username ? `@${username}` : "—")}</div>
     </div>
     <div style="white-space:pre-wrap;font-size:15px">${escapeHtml(thankYou)}</div>
     <div style="margin:20px 0;padding:14px 16px;border-radius:12px;background:#f4f7f6;border:1px solid #d5e0e3">
       <div style="font-weight:700;margin-bottom:8px">Registration details</div>
-      <div>Participant ID: <strong style="letter-spacing:0.06em">${escapeHtml(participantId)}</strong></div>
       <div>Username: <strong>${escapeHtml(username ? `@${username}` : "—")}</strong></div>
       <div>Name: <strong>${escapeHtml(order.student.fullName)}</strong></div>
       <div>Email: ${escapeHtml(order.student.email || "—")}</div>
@@ -317,13 +299,6 @@ export async function sendParticipantConfirmationEmail(
   if (!to) {
     return { sent: false, error: "Participant has no email" };
   }
-  if (!finalOrder.participantId) {
-    return {
-      sent: false,
-      error: "Participant ID missing — cannot send confirmation mail",
-    };
-  }
-
   const from = env("SMTP_FROM");
   const replyTo = env("SMTP_REPLY_TO") || from;
 

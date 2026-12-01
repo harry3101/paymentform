@@ -29,26 +29,28 @@ const order: PaymentOrder = {
 };
 
 describe("participant confirmation mail content", () => {
-  it("replaces participantId and username placeholders", () => {
+  it("shows username and strips participantId placeholders", () => {
     const out = applyVars(
-      "ID={{participantId}} USER={{username}}",
+      "USER={{username}} ID={{participantId}}",
       order
     );
-    expect(out).toContain("ABC123XY");
     expect(out).toContain("@test_user");
+    expect(out).not.toContain("ABC123XY");
   });
 
-  it("always includes participant ID even if template omits it", () => {
+  it("never includes participant ID in participant mail", () => {
     const tpl = {
       ...DEFAULT_PARTICIPANT_EMAIL_TEMPLATE,
-      thankYouMessage: "Hi {{name}}, only username {{username}}",
+      thankYouMessage:
+        "Hi {{name}}, username {{username}}, id {{participantId}}",
       subject: "Thanks",
     };
     const { text, html, subject } = buildParticipantContent(order, tpl);
-    expect(text).toContain("Participant ID: ABC123XY");
     expect(text).toContain("@test_user");
-    expect(html).toContain("ABC123XY");
-    expect(html).toContain("Your Participant ID");
-    expect(subject).toContain("ABC123XY");
+    expect(html).toContain("@test_user");
+    expect(text).not.toContain("ABC123XY");
+    expect(html).not.toContain("ABC123XY");
+    expect(subject).not.toContain("ABC123XY");
+    expect(html).not.toMatch(/Participant ID/i);
   });
 });

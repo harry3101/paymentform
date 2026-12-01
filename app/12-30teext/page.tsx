@@ -543,7 +543,7 @@ export default function OpsPage() {
               <h2>Participant email</h2>
               <p className="muted">
                 Sent on Submit: thank-you + payment receipt + WhatsApp/link.
-                Use {"{{name}}"}, {"{{username}}"}, {"{{participantId}}"}, {"{{amount}}"}, {"{{paymentId}}"}. Username is also included in the registration block automatically.
+                Use {"{{name}}"}, {"{{username}}"}, {"{{amount}}"}, {"{{paymentId}}"}. Participant ID is not sent in student mail — username only.
               </p>
             </div>
             <button
