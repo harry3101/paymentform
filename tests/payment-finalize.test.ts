@@ -30,6 +30,7 @@ vi.mock("@/lib/security/redact", () => ({
 }));
 
 import { finalizePaidRegistration } from "@/lib/payment-finalize";
+import { createPaymentSchema } from "@/lib/security/validation";
 
 const baseOrder = {
   orderId: "ord_local_1",
@@ -55,7 +56,15 @@ const baseOrder = {
   expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
 };
 
-describe("finalizePaidRegistration idempotency", () => {
+const paid = {
+  ...baseOrder,
+  status: "paid" as const,
+  paymentId: "pay_1",
+  participantId: "PARTID01",
+  paidAt: new Date().toISOString(),
+};
+
+describe("finalizePaidRegistration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getRazorpayConfig.mockReturnValue({ isConfigured: true });
@@ -70,13 +79,32 @@ describe("finalizePaidRegistration idempotency", () => {
     });
   });
 
-  it("replays return the same participant without re-updating", async () => {
-    const paid = {
-      ...baseOrder,
-      status: "paid" as const,
-      paymentId: "pay_1",
-      participantId: "PARTID01",
-    };
+  it("valid payment succeeds once and creates exactly one participant", async () => {
+    mocks.getPaymentByPaymentId.mockResolvedValue(null);
+    mocks.getPaymentByRazorpayOrderId.mockResolvedValue(baseOrder);
+    mocks.updateRegistrationPaid.mockResolvedValue(paid);
+
+    const r = await finalizePaidRegistration({
+      orderId: "ord_local_1",
+      razorpayOrderId: "order_rzp_1",
+      razorpayPaymentId: "pay_1",
+      razorpaySignature: "sig",
+      source: "checkout",
+      expectedAmountInr: 499,
+      expectedCurrency: "INR",
+    });
+
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.replay).toBe(false);
+      expect(r.order.participantId).toBe("PARTID01");
+    }
+    expect(mocks.verifyCheckoutSignature).toHaveBeenCalledTimes(1);
+    expect(mocks.updateRegistrationPaid).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchRazorpayPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it("replay of same valid request returns same participant without re-write", async () => {
     mocks.getPaymentByPaymentId.mockResolvedValue(paid);
 
     const results = [];
@@ -96,21 +124,53 @@ describe("finalizePaidRegistration idempotency", () => {
 
     expect(results.every((r) => r.ok && r.replay)).toBe(true);
     expect(
-      results.every(
-        (r) => r.ok && r.order.participantId === "PARTID01"
-      )
+      results.every((r) => r.ok && r.order.participantId === "PARTID01")
     ).toBe(true);
     expect(mocks.updateRegistrationPaid).not.toHaveBeenCalled();
     expect(mocks.fetchRazorpayPayment).not.toHaveBeenCalled();
+    // HMAC required on every replay
+    expect(mocks.verifyCheckoutSignature).toHaveBeenCalledTimes(5);
+  });
+
+  it("paid order + fake signature is rejected (no state short-circuit)", async () => {
+    mocks.verifyCheckoutSignature.mockReturnValue(false);
+    mocks.getPaymentByPaymentId.mockResolvedValue(paid);
+
+    const r = await finalizePaidRegistration({
+      orderId: "ord_local_1",
+      razorpayOrderId: "order_rzp_1",
+      razorpayPaymentId: "pay_1",
+      razorpaySignature: "fake_signature_value_here",
+      source: "checkout",
+      expectedAmountInr: 499,
+      expectedCurrency: "INR",
+    });
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.code).toBe("BAD_SIGNATURE");
+    expect(mocks.updateRegistrationPaid).not.toHaveBeenCalled();
+    // Must not skip crypto because DB says paid
+    expect(mocks.verifyCheckoutSignature).toHaveBeenCalled();
+  });
+
+  it("missing signature is rejected", async () => {
+    mocks.getPaymentByPaymentId.mockResolvedValue(null);
+    mocks.getPaymentByRazorpayOrderId.mockResolvedValue(baseOrder);
+
+    const r = await finalizePaidRegistration({
+      orderId: "ord_local_1",
+      razorpayOrderId: "order_rzp_1",
+      razorpayPaymentId: "pay_1",
+      razorpaySignature: null,
+      source: "checkout",
+      expectedAmountInr: 499,
+      expectedCurrency: "INR",
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.code).toBe("BAD_SIGNATURE");
   });
 
   it("handles 20 parallel identical verifies with unique constraint race", async () => {
-    const paid = {
-      ...baseOrder,
-      status: "paid" as const,
-      paymentId: "pay_1",
-      participantId: "PARTID01",
-    };
     let updates = 0;
     mocks.getPaymentByPaymentId.mockImplementation(async () =>
       updates > 0 ? paid : null
@@ -142,27 +202,10 @@ describe("finalizePaidRegistration idempotency", () => {
       true
     );
     expect(updates).toBeGreaterThanOrEqual(1);
+    expect(mocks.verifyCheckoutSignature).toHaveBeenCalledTimes(20);
   });
 
-  it("rejects tampered signature", async () => {
-    mocks.getPaymentByPaymentId.mockResolvedValue(null);
-    mocks.getPaymentByRazorpayOrderId.mockResolvedValue(baseOrder);
-    mocks.verifyCheckoutSignature.mockReturnValue(false);
-
-    const r = await finalizePaidRegistration({
-      orderId: "ord_local_1",
-      razorpayOrderId: "order_rzp_1",
-      razorpayPaymentId: "pay_1",
-      razorpaySignature: "bad",
-      source: "checkout",
-      expectedAmountInr: 499,
-      expectedCurrency: "INR",
-    });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.code).toBe("BAD_SIGNATURE");
-  });
-
-  it("rejects wrong order_id", async () => {
+  it("rejects wrong order ownership", async () => {
     mocks.getPaymentByPaymentId.mockResolvedValue(null);
     mocks.getPaymentByRazorpayOrderId.mockResolvedValue({
       ...baseOrder,
@@ -208,10 +251,8 @@ describe("finalizePaidRegistration idempotency", () => {
 
   it("conflicts when payment_id already tied to another registration", async () => {
     mocks.getPaymentByPaymentId.mockResolvedValue({
-      ...baseOrder,
+      ...paid,
       orderId: "ord_other",
-      status: "paid",
-      paymentId: "pay_1",
       participantId: "OTHER01",
     });
 
@@ -226,5 +267,44 @@ describe("finalizePaidRegistration idempotency", () => {
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.code).toBe("CONFLICT");
+    expect(mocks.verifyCheckoutSignature).toHaveBeenCalled();
+  });
+
+  it("webhook path does not require checkout HMAC", async () => {
+    mocks.getPaymentByPaymentId.mockResolvedValue(null);
+    mocks.getPaymentByRazorpayOrderId.mockResolvedValue(baseOrder);
+    mocks.updateRegistrationPaid.mockResolvedValue(paid);
+
+    const r = await finalizePaidRegistration({
+      orderId: "ord_local_1",
+      razorpayOrderId: "order_rzp_1",
+      razorpayPaymentId: "pay_1",
+      source: "webhook",
+      expectedAmountInr: 499,
+      expectedCurrency: "INR",
+    });
+    expect(r.ok).toBe(true);
+    expect(mocks.verifyCheckoutSignature).not.toHaveBeenCalled();
+  });
+});
+
+describe("create schema — no privileged client fields", () => {
+  it("rejects amount/status/role and accepts allow-listed body", () => {
+    const valid = {
+      fullName: "Medh Kumar",
+      username: "medh_k",
+      email: "m@example.com",
+      phone: "9876543210",
+      college: "Test College",
+      courseYear: "B.Tech 3",
+      notes: "",
+    };
+    expect(createPaymentSchema.safeParse(valid).success).toBe(true);
+    expect(
+      createPaymentSchema.safeParse({ ...valid, role: "admin" }).success
+    ).toBe(false);
+    expect(
+      createPaymentSchema.safeParse({ ...valid, amount: 1 }).success
+    ).toBe(false);
   });
 });

@@ -41,6 +41,10 @@ export type FinalizeResult =
 
 /**
  * Shared idempotent payment finalization for checkout verify + webhook.
+ *
+ * Checkout path: HMAC is verified on EVERY request BEFORE any paid-state
+ * short-circuit. Replay returns the existing registration only after a valid
+ * signature; it never creates a new participant/token/entitlement.
  */
 export async function finalizePaidRegistration(
   input: FinalizeInput
@@ -54,6 +58,26 @@ export async function finalizePaidRegistration(
     };
   }
 
+  // --- Cryptographic proof first (checkout only; webhook auth is separate) ---
+  if (input.source === "checkout") {
+    if (!input.razorpaySignature) {
+      return { ok: false, code: "BAD_SIGNATURE", message: "Invalid payment" };
+    }
+    const valid = verifyCheckoutSignature({
+      orderId: input.razorpayOrderId,
+      paymentId: input.razorpayPaymentId,
+      signature: input.razorpaySignature,
+    });
+    if (!valid) {
+      securityLog("alert", "CHECKOUT_SIGNATURE_FAIL", {
+        orderId: input.orderId,
+        paymentId: input.razorpayPaymentId,
+      });
+      return { ok: false, code: "BAD_SIGNATURE", message: "Invalid payment" };
+    }
+  }
+
+  // --- Idempotent consume check (after HMAC) ---
   const byPayment = await getPaymentByPaymentId(input.razorpayPaymentId);
   if (byPayment) {
     if (byPayment.orderId !== input.orderId) {
@@ -68,10 +92,17 @@ export async function finalizePaidRegistration(
         message: "Payment already linked to another registration",
       };
     }
+    if (
+      byPayment.razorpayOrderId &&
+      byPayment.razorpayOrderId !== input.razorpayOrderId
+    ) {
+      return { ok: false, code: "ORDER_MISMATCH", message: "Order mismatch" };
+    }
     securityLog("warn", "VERIFY_REPLAY", {
       orderId: input.orderId,
       paymentId: input.razorpayPaymentId,
     });
+    // Same registration only — no new participant / entitlement write
     return { ok: true, order: byPayment, replay: true };
   }
 
@@ -90,6 +121,10 @@ export async function finalizePaidRegistration(
 
   if (existing.status === "paid" && existing.paymentId) {
     if (existing.paymentId === input.razorpayPaymentId) {
+      securityLog("warn", "VERIFY_REPLAY", {
+        orderId: existing.orderId,
+        paymentId: input.razorpayPaymentId,
+      });
       return { ok: true, order: existing, replay: true };
     }
     securityLog("alert", "ORDER_ALREADY_PAID_DIFFERENT_PAYMENT", {
@@ -111,24 +146,7 @@ export async function finalizePaidRegistration(
     return { ok: false, code: "EXPIRED", message: "Registration expired" };
   }
 
-  if (input.source === "checkout") {
-    if (!input.razorpaySignature) {
-      return { ok: false, code: "BAD_SIGNATURE", message: "Invalid payment" };
-    }
-    const valid = verifyCheckoutSignature({
-      orderId: input.razorpayOrderId,
-      paymentId: input.razorpayPaymentId,
-      signature: input.razorpaySignature,
-    });
-    if (!valid) {
-      securityLog("alert", "CHECKOUT_SIGNATURE_FAIL", {
-        orderId: input.orderId,
-        paymentId: input.razorpayPaymentId,
-      });
-      return { ok: false, code: "BAD_SIGNATURE", message: "Invalid payment" };
-    }
-  }
-
+  // --- First-time finalize: confirm with Razorpay API ---
   let remote;
   try {
     remote = await fetchRazorpayPayment(input.razorpayPaymentId);
@@ -183,7 +201,7 @@ export async function finalizePaidRegistration(
       amountInr: input.expectedAmountInr,
     });
     if (!updated) {
-      // Race: another request finalized first
+      // Race: another request finalized first — HMAC already verified
       const again = await getPaymentByPaymentId(input.razorpayPaymentId);
       if (again && again.orderId === input.orderId) {
         return { ok: true, order: again, replay: true };

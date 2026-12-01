@@ -61,7 +61,8 @@ Prefer Referrer-Policy `strict-origin-when-cross-origin` (set in middleware). Do
 
 | Report finding | Status | Notes |
 | --- | --- | --- |
-| 01 Payment replay / missing idempotency | **Fixed** | `uniq_payment_id` present; replay returns same registration (`replay:true`) without new participant / entitlement |
+| 01 Payment replay / missing idempotency | **Fixed** | `uniq_payment_id` present; replay returns same registration (`replay:true`) without new participant / entitlement. Checkout HMAC runs on **every** verify (including replay) before paid-state short-circuit |
+| 02 State-based signature bypass | **Fixed** | Paid DB state no longer skips `verifyCheckoutSignature`; fake signature → `BAD_SIGNATURE` |
 | 02 Pre-payment participant ID / token | **Fixed** | Create returns `pendingRef`/`pendingToken` only; submit requires `status=paid`; 30m expiry + cron cleanup |
 | 03 Duplicate email/phone | **Fixed at API** / **DB unique pending** | App blocks paid duplicates (email + last-10 phone). Partial unique indexes `uniq_paid_email` / `uniq_paid_phone_last10` cannot be created until legacy paid duplicates are manually resolved (`npm run report:duplicates`) |
 | 04 PII in Razorpay URL | **N/A (provider)** | Razorpay Checkout SDK–controlled; our APIs use POST bodies; logs redacted; noted in SECURITY.md |
