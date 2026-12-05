@@ -13,6 +13,7 @@
     "migrate:indexes": "node scripts/ensure-payment-indexes.mjs"
   },
   "dependencies": {
+    "framer-motion": "^11.18.2",
     "libphonenumber-js": "^1.13.17",
     "mongodb": "^7.9.1",
     "next": "^15.1.0",
