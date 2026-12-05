@@ -8,8 +8,7 @@ import EarlyBirdFeeLabel from "@/components/EarlyBirdFeeLabel";
 import type { PublicBanner } from "@/lib/banner-types";
 
 /**
- * Full-bleed announce banner — blends into hero with no dividing line.
- * Logs live only in the hero section below.
+ * Full-bleed announce banner — admin copy + countdown + early-bird fee.
  */
 export default function TopAnnounceBanner() {
   const [banner, setBanner] = useState<PublicBanner | null>(null);

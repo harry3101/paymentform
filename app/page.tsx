@@ -1,6 +1,6 @@
 import EventJourney from "@/components/EventJourney";
 import FaqAccordion from "@/components/FaqAccordion";
-import HeroLogStream from "@/components/HeroLogStream";
+import HeroWaves from "@/components/HeroWaves";
 import SiteOpening from "@/components/SiteOpening";
 import SpacedHeading from "@/components/SpacedHeading";
 import TopAnnounceBanner from "@/components/TopAnnounceBanner";
@@ -40,29 +40,25 @@ export default function HomePage() {
       <section className="relative flex min-h-dvh flex-col">
         <TopAnnounceBanner />
 
-        <div className="hero-blend relative z-10 flex flex-1 flex-col">
-          <HeroLogStream />
+        <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 pb-28 pt-8 text-center sm:px-6">
+          <h1 className="animate-fade-up max-w-3xl font-display text-3xl font-black leading-[1.15] tracking-tight text-white sm:text-5xl lg:text-[3.25rem]">
+            The ultimate platform for students to learn SOC skills, investigate
+            threats, and compete in a live arena.
+          </h1>
 
-          <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 pb-24 pt-4 text-center sm:px-6 sm:pt-6">
-            <h1 className="animate-fade-up max-w-3xl font-display text-3xl font-black leading-[1.15] tracking-tight text-white sm:text-5xl lg:text-[3.25rem]">
-              The ultimate platform for students to learn SOC skills,
-              investigate threats, and compete in a live arena.
-            </h1>
-
-            <div className="animate-fade-up mt-12 grid w-full max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
-              {stats.map((s) => (
-                <div key={s.label} className="text-center">
-                  <p className="mt-1 font-display text-2xl font-black text-white sm:text-3xl">
-                    {s.value}
-                  </p>
-                  <p className="mt-1 text-xs text-white/45 sm:text-sm">
-                    {s.label}
-                  </p>
-                </div>
-              ))}
-            </div>
+          <div className="animate-fade-up mt-14 grid w-full max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
+            {stats.map((s) => (
+              <div key={s.label} className="text-center">
+                <p className="mt-1 font-display text-2xl font-black text-white sm:text-3xl">
+                  {s.value}
+                </p>
+                <p className="mt-1 text-xs text-white/45 sm:text-sm">{s.label}</p>
+              </div>
+            ))}
           </div>
         </div>
+
+        <HeroWaves />
       </section>
 
       <section

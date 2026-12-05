@@ -204,127 +204,13 @@ body::before {
   animation: float-y 5s ease-in-out infinite;
 }
 
-/* —— Banner ↔ hero blend (no dividing line) —— */
 .banner-blend {
   background: transparent;
   border: 0;
   box-shadow: none;
 }
 
-.hero-blend {
-  border: 0;
-  box-shadow: none;
-  /* Soft fade from banner into hero — no hard edge */
-  background: linear-gradient(
-    180deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.15) 18%,
-    rgba(0, 0, 0, 0.55) 100%
-  );
-}
-
-/* —— SOC log stream (hero section only) —— */
-.hero-log-stream {
-  mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.45) 18%,
-    rgba(0, 0, 0, 0.7) 55%,
-    rgba(0, 0, 0, 0.35) 88%,
-    transparent 100%
-  );
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    rgba(0, 0, 0, 0.45) 18%,
-    rgba(0, 0, 0, 0.7) 55%,
-    rgba(0, 0, 0, 0.35) 88%,
-    transparent 100%
-  );
-}
-
-.hero-log-scroll {
-  scroll-behavior: smooth;
-}
-
-.hero-log-stack {
-  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-
-.hero-log-line {
-  opacity: 0.55;
-  transform: translateY(10px);
-  filter: blur(1.5px);
-  animation: log-line-in 0.55s cubic-bezier(0.16, 0.84, 0.32, 1) forwards;
-  transition:
-    opacity 0.45s ease,
-    filter 0.45s ease,
-    background-color 0.6s ease;
-}
-
-.hero-log-line--newest {
-  animation:
-    log-line-in 0.55s cubic-bezier(0.16, 0.84, 0.32, 1) forwards,
-    log-newest-pulse 0.7s ease-out;
-}
-
-.hero-log-line--flash {
-  animation:
-    log-line-in 0.55s cubic-bezier(0.16, 0.84, 0.32, 1) forwards,
-    log-flash 1.2s ease-out;
-}
-
-.hero-log-cursor {
-  transition: opacity 0.15s ease;
-}
-
-@keyframes log-line-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-    filter: blur(2px);
-  }
-  to {
-    opacity: 0.78;
-    transform: translateY(0);
-    filter: blur(0);
-  }
-}
-
-@keyframes log-newest-pulse {
-  0% {
-    background-color: rgba(52, 211, 153, 0.1);
-  }
-  100% {
-    background-color: transparent;
-  }
-}
-
-@keyframes log-flash {
-  0% {
-    background-color: rgba(251, 113, 133, 0.16);
-  }
-  100% {
-    background-color: transparent;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hero-log-line,
-  .hero-log-line--newest,
-  .hero-log-line--flash {
-    animation: none;
-    opacity: 0.5;
-    transform: none;
-    filter: none;
-  }
-
-  .hero-log-scroll {
-    scroll-behavior: auto;
-  }
-}
-
-/* —— Legacy banner helpers (kept for admin/email previews) —— */
+/* —— HackEPS-style banner helpers —— */
 .hackeps-banner__top {
   padding-bottom: 0.5rem;
 }
