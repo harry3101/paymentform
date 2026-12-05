@@ -97,8 +97,8 @@ export default function HomePage() {
                 body: "Exclusive discounts for registered participants through our TECHBOOZ partnership.",
               },
               {
-                title: "Top 25 interviews",
-                body: "Interview opportunity for the top 25 students based on performance in the arena.",
+                title: "Top 20 interviews",
+                body: "Interview opportunity for the top 20 students based on performance in the arena.",
               },
             ].map((card) => (
               <article
