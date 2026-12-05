@@ -1,6 +1,6 @@
 import EventJourney from "@/components/EventJourney";
 import FaqAccordion from "@/components/FaqAccordion";
-import HeroWaves from "@/components/HeroWaves";
+import HeroLogStream from "@/components/HeroLogStream";
 import SiteOpening from "@/components/SiteOpening";
 import SpacedHeading from "@/components/SpacedHeading";
 import TopAnnounceBanner from "@/components/TopAnnounceBanner";
@@ -40,25 +40,29 @@ export default function HomePage() {
       <section className="relative flex min-h-dvh flex-col">
         <TopAnnounceBanner />
 
-        <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 pb-28 pt-8 text-center sm:px-6">
-          <h1 className="animate-fade-up max-w-3xl font-display text-3xl font-black leading-[1.15] tracking-tight text-white sm:text-5xl lg:text-[3.25rem]">
-            The ultimate platform for students to learn SOC skills, investigate
-            threats, and compete in a live arena.
-          </h1>
+        <div className="hero-blend relative z-10 flex flex-1 flex-col">
+          <HeroLogStream />
 
-          <div className="animate-fade-up mt-14 grid w-full max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
-            {stats.map((s) => (
-              <div key={s.label} className="text-center">
-                <p className="mt-1 font-display text-2xl font-black text-white sm:text-3xl">
-                  {s.value}
-                </p>
-                <p className="mt-1 text-xs text-white/45 sm:text-sm">{s.label}</p>
-              </div>
-            ))}
+          <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center px-4 pb-24 pt-4 text-center sm:px-6 sm:pt-6">
+            <h1 className="animate-fade-up max-w-3xl font-display text-3xl font-black leading-[1.15] tracking-tight text-white sm:text-5xl lg:text-[3.25rem]">
+              The ultimate platform for students to learn SOC skills,
+              investigate threats, and compete in a live arena.
+            </h1>
+
+            <div className="animate-fade-up mt-12 grid w-full max-w-3xl grid-cols-2 gap-6 sm:grid-cols-4">
+              {stats.map((s) => (
+                <div key={s.label} className="text-center">
+                  <p className="mt-1 font-display text-2xl font-black text-white sm:text-3xl">
+                    {s.value}
+                  </p>
+                  <p className="mt-1 text-xs text-white/45 sm:text-sm">
+                    {s.label}
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
-
-        <HeroWaves />
       </section>
 
       <section
@@ -92,21 +96,20 @@ export default function HomePage() {
 
         <div className="mt-10 grid gap-6 lg:grid-cols-2">
           <article className="glass-card group relative overflow-hidden">
-            <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-neon-purple/20 blur-3xl" />
-            <p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-neon-magenta">
+            <p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-white/45">
               Day 1 · Phase 1
             </p>
             <h3 className="mt-3 text-xl font-bold text-white sm:text-2xl">
               Cybersecurity Career Guidance &amp; Hands-on Workshop
             </h3>
-            <p className="mt-2 text-sm font-semibold text-mist-400">3–4 Hours</p>
+            <p className="mt-2 text-sm font-semibold text-white/50">3–4 Hours</p>
             <ul className="mt-6 space-y-3">
               {phase1.map((item) => (
                 <li
                   key={item}
                   className="flex gap-3 text-[15px] leading-relaxed text-white/75"
                 >
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-neon-purple shadow-glow-sm" />
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/80" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -114,21 +117,20 @@ export default function HomePage() {
           </article>
 
           <article className="glass-card group relative overflow-hidden">
-            <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-fuchsia-500/15 blur-3xl" />
-            <p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-neon-magenta">
+            <p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-white/45">
               Day 2 · Phase 2
             </p>
             <h3 className="mt-3 text-xl font-bold text-white sm:text-2xl">
               SOC Arena Hackathon
             </h3>
-            <p className="mt-2 text-sm font-semibold text-mist-400">2 Hours</p>
+            <p className="mt-2 text-sm font-semibold text-white/50">2 Hours</p>
             <ul className="mt-6 space-y-3">
               {phase2.map((item) => (
                 <li
                   key={item}
                   className="flex gap-3 text-[15px] leading-relaxed text-white/75"
                 >
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-neon-magenta shadow-glow-sm" />
+                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400/80" />
                   <span>{item}</span>
                 </li>
               ))}

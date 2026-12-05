@@ -38,9 +38,9 @@ const config: Config = {
         mono: ["var(--font-jetbrains)", "ui-monospace", "monospace"],
       },
       boxShadow: {
-        glow: "0 0 40px rgba(178, 75, 255, 0.35)",
-        "glow-sm": "0 0 20px rgba(178, 75, 255, 0.25)",
-        card: "0 20px 60px -24px rgba(124, 58, 237, 0.45)",
+        glow: "none",
+        "glow-sm": "none",
+        card: "0 12px 40px -20px rgba(0, 0, 0, 0.55)",
       },
       backgroundImage: {
         "binary-fade":

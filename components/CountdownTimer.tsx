@@ -93,7 +93,7 @@ export default function CountdownTimer({
       className={
         compact
           ? "mt-3"
-          : "mt-5 rounded-2xl border border-white/10 bg-black/35 p-4 shadow-glow-sm backdrop-blur"
+          : "mt-5 rounded-2xl border border-white/10 bg-black/35 p-4 backdrop-blur"
       }
       style={textColor ? { color: textColor } : undefined}
     >

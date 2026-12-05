@@ -79,7 +79,13 @@ export default function StudentParticipationForm() {
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
   const [discountPercent, setDiscountPercent] = useState(0);
-  const [payableAmount, setPayableAmount] = useState(PAYMENT_CONFIG.AMOUNT);
+  const [baseAmount, setBaseAmount] = useState(
+    PAYMENT_CONFIG.EARLY_BIRD_AMOUNT
+  );
+  const [payableAmount, setPayableAmount] = useState(
+    PAYMENT_CONFIG.EARLY_BIRD_AMOUNT
+  );
+  const [isEarlyBird, setIsEarlyBird] = useState(true);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
@@ -95,6 +101,22 @@ export default function StudentParticipationForm() {
     () => formatAmountINR(PAYMENT_CONFIG.AMOUNT),
     []
   );
+
+  useEffect(() => {
+    fetch("/api/pricing")
+      .then((r) => r.json())
+      .then((data) => {
+        if (!data?.ok) return;
+        const amount =
+          typeof data.amount === "number"
+            ? data.amount
+            : PAYMENT_CONFIG.EARLY_BIRD_AMOUNT;
+        setBaseAmount(amount);
+        setIsEarlyBird(Boolean(data.isEarlyBird));
+        setPayableAmount(amount);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const paymentConfirmed = paymentPhase === "success";
 
@@ -166,7 +188,7 @@ export default function StudentParticipationForm() {
       if (!res.ok || !data.ok) {
         setAppliedCoupon(null);
         setDiscountPercent(0);
-        setPayableAmount(PAYMENT_CONFIG.AMOUNT);
+        setPayableAmount(baseAmount);
         setCouponError(data.error || "Invalid coupon");
         return;
       }
@@ -186,7 +208,7 @@ export default function StudentParticipationForm() {
     setCouponInput("");
     setAppliedCoupon(null);
     setDiscountPercent(0);
-    setPayableAmount(PAYMENT_CONFIG.AMOUNT);
+    setPayableAmount(baseAmount);
     setCouponMessage(null);
     setCouponError(null);
   }
@@ -556,7 +578,7 @@ export default function StudentParticipationForm() {
   if (submitted) {
     return (
       <section className="glass-card animate-fade-up mx-auto w-full max-w-lg">
-        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-neon-purple/20 animate-check-pop shadow-glow-sm">
+        <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15 animate-check-pop">
           <svg
             viewBox="0 0 24 24"
             className="h-8 w-8 text-neon-pink"
@@ -835,7 +857,8 @@ export default function StudentParticipationForm() {
             </p>
           </div>
           <div className="text-right">
-            {discountPercent > 0 ? (
+            {(isEarlyBird || discountPercent > 0) &&
+            payableAmount < PAYMENT_CONFIG.AMOUNT ? (
               <p className="text-sm text-white/40 line-through">
                 {originalAmountLabel}
               </p>
@@ -843,15 +866,20 @@ export default function StudentParticipationForm() {
             <p className="font-display text-3xl font-extrabold tracking-tight text-white">
               {amountLabel}
             </p>
+            {isEarlyBird && discountPercent <= 0 ? (
+              <p className="mt-1 text-[11px] text-white/45">
+                Only for early birds
+              </p>
+            ) : null}
           </div>
         </div>
 
         {paymentConfirmed ? (
           <div
-            className="mt-5 flex items-center gap-3 rounded-2xl border border-neon-purple/40 bg-neon-purple/15 px-4 py-3 animate-fade-up"
+            className="mt-5 flex items-center gap-3 rounded-2xl border border-white/12 bg-white/5 px-4 py-3 animate-fade-up"
             role="status"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neon-deep text-white animate-check-pop shadow-glow-sm">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white animate-check-pop">
               <svg
                 viewBox="0 0 24 24"
                 className="h-5 w-5"
@@ -940,7 +968,7 @@ export default function StudentParticipationForm() {
 
         <button
           type="submit"
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-neon-deep px-5 py-3.5 text-base font-bold text-white shadow-glow-sm transition hover:bg-neon-violet disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40 disabled:shadow-none"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-neon-deep px-5 py-3.5 text-base font-bold text-white transition hover:bg-neon-violet disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/40"
           disabled={!paymentConfirmed || isSubmitting}
           aria-disabled={!paymentConfirmed || isSubmitting}
         >

@@ -62,7 +62,7 @@ export default function EventJourney() {
       </div>
 
       <div ref={ref} className="relative mt-16">
-        <div className="absolute bottom-2 left-[11px] top-2 w-px bg-gradient-to-b from-neon-purple via-neon-magenta/60 to-transparent sm:left-[15px]" />
+        <div className="absolute bottom-2 left-[11px] top-2 w-px bg-gradient-to-b from-white/35 via-white/15 to-transparent sm:left-[15px]" />
 
         <ol className="space-y-10">
           {milestones.map((item, index) => (
@@ -74,11 +74,10 @@ export default function EventJourney() {
               style={{ transitionDelay: `${index * 120}ms` }}
             >
               <span className="absolute left-0 top-1.5 flex h-6 w-6 items-center justify-center sm:h-8 sm:w-8">
-                <span className="absolute inset-0 rounded-full bg-neon-purple/30 blur-md" />
-                <span className="relative h-3 w-3 rounded-full bg-neon-purple shadow-glow sm:h-3.5 sm:w-3.5" />
+                <span className="relative h-2.5 w-2.5 rounded-full bg-emerald-400/90 sm:h-3 sm:w-3" />
               </span>
 
-              <div className="mb-3 inline-flex rounded-full border border-neon-purple/40 bg-neon-purple/10 px-3 py-1 font-mono text-xs font-semibold text-mist-400 shadow-glow-sm">
+              <div className="mb-3 inline-flex rounded-full border border-white/12 bg-white/5 px-3 py-1 font-mono text-xs font-semibold text-white/55">
                 [ {item.day} ]
               </div>
               <h3 className="text-xl font-bold text-white sm:text-2xl">{item.title}</h3>

@@ -82,7 +82,7 @@ export default function SiteOpening() {
           <button
             type="button"
             onClick={openMouth}
-            className="mt-4 rounded-full border border-neon-purple/50 bg-neon-deep px-7 py-3 text-sm font-bold text-white shadow-glow-sm transition hover:bg-neon-violet"
+            className="mt-4 rounded-full border border-white/15 bg-neon-deep px-7 py-3 text-sm font-bold text-white transition hover:bg-neon-violet"
             disabled={opening}
           >
             {opening ? "Entering…" : "Open & enter"}

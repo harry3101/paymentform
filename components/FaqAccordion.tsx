@@ -51,7 +51,7 @@ export default function FaqAccordion() {
           return (
             <div
               key={item.q}
-              className="overflow-hidden rounded-2xl border border-neon-purple/35 bg-[#12061f]/90 shadow-glow-sm backdrop-blur"
+              className="overflow-hidden rounded-2xl border border-white/10 bg-[#0c0812]/92 backdrop-blur"
             >
               <button
                 type="button"
@@ -66,7 +66,7 @@ export default function FaqAccordion() {
                   {item.q}
                 </span>
                 <span
-                  className={`text-xl font-light text-neon-purple transition ${
+                  className={`text-xl font-light text-white/50 transition ${
                     isOpen ? "rotate-45" : ""
                   }`}
                 >

@@ -19,10 +19,10 @@ body {
   font-family: var(--font-inter), sans-serif;
   background-color: #000;
   background-image:
-    radial-gradient(900px 500px at 50% -10%, rgba(124, 58, 237, 0.28), transparent 60%),
-    radial-gradient(700px 420px at 90% 20%, rgba(232, 121, 249, 0.12), transparent 55%),
-    linear-gradient(rgba(124, 58, 237, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(124, 58, 237, 0.05) 1px, transparent 1px);
+    radial-gradient(900px 500px at 50% -10%, rgba(30, 41, 59, 0.35), transparent 60%),
+    radial-gradient(700px 420px at 90% 20%, rgba(16, 185, 129, 0.06), transparent 55%),
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
   background-size: auto, auto, 48px 48px, 48px 48px;
   background-attachment: fixed;
 }
@@ -35,7 +35,7 @@ body::before {
   z-index: -1;
   pointer-events: none;
   opacity: 0.045;
-  color: #c4b5fd;
+  color: #94a3b8;
   font-family: var(--font-jetbrains), monospace;
   font-size: 13px;
   line-height: 1.9;
@@ -67,11 +67,11 @@ body::before {
   }
 
   .btn-primary {
-    @apply inline-flex w-full items-center justify-center gap-2 rounded-full bg-neon-deep px-5 py-3.5 text-base font-bold text-white shadow-glow-sm transition;
+    @apply inline-flex w-full items-center justify-center gap-2 rounded-full bg-neon-deep px-5 py-3.5 text-base font-bold text-white transition;
   }
 
   .btn-primary:hover {
-    @apply bg-neon-violet shadow-glow;
+    @apply bg-neon-violet;
   }
 
   .btn-primary:active {
@@ -100,11 +100,11 @@ body::before {
 
   .glass-card {
     border-radius: 1rem;
-    border: 1px solid rgb(178 75 255 / 0.35);
-    background: rgb(18 6 31 / 0.9);
+    border: 1px solid rgb(255 255 255 / 0.1);
+    background: rgb(12 8 18 / 0.92);
     padding: 1.25rem;
-    box-shadow: 0 0 20px rgba(178, 75, 255, 0.25);
-    backdrop-filter: blur(24px);
+    box-shadow: none;
+    backdrop-filter: blur(16px);
   }
 
   @media (min-width: 640px) {
@@ -119,7 +119,7 @@ body::before {
   }
 
   .glow-text {
-    text-shadow: 0 0 24px rgba(178, 75, 255, 0.55);
+    text-shadow: none;
   }
 }
 
@@ -204,7 +204,127 @@ body::before {
   animation: float-y 5s ease-in-out infinite;
 }
 
-/* —— HackEPS-style banner —— */
+/* —— Banner ↔ hero blend (no dividing line) —— */
+.banner-blend {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.hero-blend {
+  border: 0;
+  box-shadow: none;
+  /* Soft fade from banner into hero — no hard edge */
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.15) 18%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+}
+
+/* —— SOC log stream (hero section only) —— */
+.hero-log-stream {
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.45) 18%,
+    rgba(0, 0, 0, 0.7) 55%,
+    rgba(0, 0, 0, 0.35) 88%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.45) 18%,
+    rgba(0, 0, 0, 0.7) 55%,
+    rgba(0, 0, 0, 0.35) 88%,
+    transparent 100%
+  );
+}
+
+.hero-log-scroll {
+  scroll-behavior: smooth;
+}
+
+.hero-log-stack {
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.hero-log-line {
+  opacity: 0.55;
+  transform: translateY(10px);
+  filter: blur(1.5px);
+  animation: log-line-in 0.55s cubic-bezier(0.16, 0.84, 0.32, 1) forwards;
+  transition:
+    opacity 0.45s ease,
+    filter 0.45s ease,
+    background-color 0.6s ease;
+}
+
+.hero-log-line--newest {
+  animation:
+    log-line-in 0.55s cubic-bezier(0.16, 0.84, 0.32, 1) forwards,
+    log-newest-pulse 0.7s ease-out;
+}
+
+.hero-log-line--flash {
+  animation:
+    log-line-in 0.55s cubic-bezier(0.16, 0.84, 0.32, 1) forwards,
+    log-flash 1.2s ease-out;
+}
+
+.hero-log-cursor {
+  transition: opacity 0.15s ease;
+}
+
+@keyframes log-line-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 0.78;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes log-newest-pulse {
+  0% {
+    background-color: rgba(52, 211, 153, 0.1);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@keyframes log-flash {
+  0% {
+    background-color: rgba(251, 113, 133, 0.16);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-log-line,
+  .hero-log-line--newest,
+  .hero-log-line--flash {
+    animation: none;
+    opacity: 0.5;
+    transform: none;
+    filter: none;
+  }
+
+  .hero-log-scroll {
+    scroll-behavior: auto;
+  }
+}
+
+/* —— Legacy banner helpers (kept for admin/email previews) —— */
 .hackeps-banner__top {
   padding-bottom: 0.5rem;
 }
@@ -216,7 +336,7 @@ body::before {
 
 .hackeps-ribbon {
   clip-path: polygon(8% 0, 92% 0, 100% 50%, 92% 100%, 8% 100%, 0 50%);
-  box-shadow: 0 10px 28px rgba(106, 27, 154, 0.35);
+  box-shadow: none;
   min-width: 180px;
 }
 

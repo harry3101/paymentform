@@ -1,0 +1,123 @@
+/* Neon button scan + glitch + binary ripple */
+.neon-btn {
+  border: 1px solid rgba(0, 240, 255, 0.45);
+  box-shadow: 0 0 0 rgba(0, 240, 255, 0);
+  transition:
+    box-shadow 0.25s ease,
+    border-color 0.25s ease,
+    background 0.25s ease;
+}
+
+.neon-btn:hover {
+  border-color: rgba(0, 240, 255, 0.9);
+  box-shadow:
+    0 0 22px rgba(0, 240, 255, 0.35),
+    inset 0 0 18px rgba(0, 240, 255, 0.08);
+}
+
+.neon-btn__scan {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgba(0, 240, 255, 0.35) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  opacity: 0;
+}
+
+.neon-btn:hover .neon-btn__scan {
+  animation: scan-sweep-x 1.1s ease-in-out infinite;
+  opacity: 1;
+}
+
+@keyframes scan-sweep-x {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+.neon-btn--glitch {
+  animation: btn-glitch 0.22s steps(2, end);
+}
+
+@keyframes btn-glitch {
+  0% {
+    transform: translate(0);
+    filter: none;
+  }
+  33% {
+    transform: translate(-2px, 1px);
+    filter: hue-rotate(20deg);
+  }
+  66% {
+    transform: translate(2px, -1px);
+  }
+  100% {
+    transform: translate(0);
+  }
+}
+
+.neon-btn__ripple {
+  transform: translate(-50%, -50%);
+  animation: ripple-bin 0.65s ease-out forwards;
+}
+
+@keyframes ripple-bin {
+  from {
+    opacity: 1;
+    letter-spacing: 0;
+  }
+  to {
+    opacity: 0;
+    letter-spacing: 0.35em;
+    transform: translate(-50%, -120%);
+  }
+}
+
+/* Background scanline sweep */
+.scan-sweep {
+  top: -6rem;
+  animation: scan-y 7.5s linear infinite;
+}
+
+@keyframes scan-y {
+  0% {
+    top: -6rem;
+  }
+  100% {
+    top: 110%;
+  }
+}
+
+/* Log stream vertical fade mask */
+.log-stream__mask {
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 18%,
+    #000 85%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 18%,
+    #000 85%,
+    transparent 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .neon-btn:hover .neon-btn__scan,
+  .scan-sweep,
+  .neon-btn--glitch,
+  .neon-btn__ripple {
+    animation: none !important;
+  }
+}

@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import EarlyBirdFeeLabel from "@/components/EarlyBirdFeeLabel";
 import PromoBanners from "@/components/PromoBanners";
 import StudentParticipationForm from "@/components/StudentParticipationForm";
-import { PAYMENT_CONFIG } from "@/lib/config";
-import { formatAmountINR } from "@/lib/upi";
 
 export default function RegisterPage() {
   return (
@@ -13,8 +12,8 @@ export default function RegisterPage() {
       <div className="relative mx-auto flex w-full max-w-xl flex-col px-4 pb-16 pt-5 sm:px-6">
         <nav className="mb-8 flex items-center justify-between rounded-2xl border border-white/10 bg-black/55 px-4 py-3 backdrop-blur-xl">
           <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-neon-purple/45 bg-[#14081f] shadow-glow-sm">
-              <span className="font-mono text-sm font-black text-neon-purple">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/12 bg-[#14081f]">
+              <span className="font-mono text-sm font-black text-white/80">
                 {"{|}"}
               </span>
             </div>
@@ -39,19 +38,19 @@ export default function RegisterPage() {
             <span className="text-mist-400"> ]</span>
           </h1>
           <p className="mx-auto mt-3 max-w-md text-pretty text-[15px] leading-relaxed text-white/55">
-            Fill in your details, pay{" "}
-            <span className="font-semibold text-neon-purple">
-              {formatAmountINR(PAYMENT_CONFIG.AMOUNT)}
-            </span>
-            , then submit your registration.
+            Fill in your details, pay the participation fee, then submit your
+            registration.
           </p>
+          <div className="mt-4">
+            <EarlyBirdFeeLabel size="md" />
+          </div>
         </header>
 
         <PromoBanners />
 
         <Suspense
           fallback={
-            <div className="rounded-2xl border border-neon-purple/35 bg-[#12061f]/90 px-5 py-10 text-center text-sm text-white/50">
+            <div className="rounded-2xl border border-white/10 bg-[#0c0812]/92 px-5 py-10 text-center text-sm text-white/50">
               Loading form…
             </div>
           }

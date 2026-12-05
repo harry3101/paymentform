@@ -1,5 +1,9 @@
+import {
+  findActiveCouponBanner,
+  listBanners,
+} from "./banner-store";
+import type { Banner } from "./banner-types";
 import { PAYMENT_CONFIG } from "./config";
-import { findActiveCouponBanner, type Banner } from "./banner-store";
 
 export type PriceQuote = {
   originalAmount: number;
@@ -8,10 +12,72 @@ export type PriceQuote = {
   couponCode: string | null;
   bannerId: string | null;
   bannerTitle: string | null;
+  isEarlyBird: boolean;
 };
 
 /** Razorpay minimum for INR is ₹1 */
 export const MIN_AMOUNT_INR = 1;
+
+export function isOfferOpen(banner: Pick<Banner, "closesAt">): boolean {
+  if (!banner.closesAt) return true;
+  return new Date(banner.closesAt).getTime() > Date.now();
+}
+
+export async function getActiveEarlyBirdBanner(): Promise<Banner | null> {
+  try {
+    const active = await listBanners({ activeOnly: true });
+    return (
+      active.find((b) => b.type === "early_bird" && isOfferOpen(b)) ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Base charge before coupon:
+ * - open early_bird banner → ₹99
+ * - open after_early_bird (and no early) → ₹129
+ * - otherwise default → ₹99 (launch / early-bird window)
+ */
+export async function getBaseAmount(): Promise<{
+  originalAmount: number;
+  chargeAmount: number;
+  isEarlyBird: boolean;
+}> {
+  try {
+    const active = await listBanners({ activeOnly: true });
+    const early = active.find(
+      (b) => b.type === "early_bird" && isOfferOpen(b)
+    );
+    if (early) {
+      return {
+        originalAmount: PAYMENT_CONFIG.AMOUNT,
+        chargeAmount: PAYMENT_CONFIG.EARLY_BIRD_AMOUNT,
+        isEarlyBird: true,
+      };
+    }
+
+    const after = active.find(
+      (b) => b.type === "after_early_bird" && isOfferOpen(b)
+    );
+    if (after) {
+      return {
+        originalAmount: PAYMENT_CONFIG.AMOUNT,
+        chargeAmount: PAYMENT_CONFIG.AMOUNT,
+        isEarlyBird: false,
+      };
+    }
+  } catch {
+    // fall through to early-bird default
+  }
+
+  return {
+    originalAmount: PAYMENT_CONFIG.AMOUNT,
+    chargeAmount: PAYMENT_CONFIG.EARLY_BIRD_AMOUNT,
+    isEarlyBird: true,
+  };
+}
 
 export function applyDiscountPercent(
   baseAmount: number,
@@ -23,17 +89,20 @@ export function applyDiscountPercent(
   return Math.max(MIN_AMOUNT_INR, rounded);
 }
 
-export async function quoteAmount(couponCode?: string | null): Promise<PriceQuote> {
-  const originalAmount = PAYMENT_CONFIG.AMOUNT;
+export async function quoteAmount(
+  couponCode?: string | null
+): Promise<PriceQuote> {
+  const base = await getBaseAmount();
   const code = (couponCode || "").trim();
   if (!code) {
     return {
-      originalAmount,
+      originalAmount: base.originalAmount,
       discountPercent: 0,
-      discountedAmount: originalAmount,
+      discountedAmount: base.chargeAmount,
       couponCode: null,
       bannerId: null,
       bannerTitle: null,
+      isEarlyBird: base.isEarlyBird,
     };
   }
 
@@ -43,19 +112,15 @@ export async function quoteAmount(couponCode?: string | null): Promise<PriceQuot
   }
 
   return {
-    originalAmount,
+    originalAmount: base.originalAmount,
     discountPercent: banner.discountPercent,
     discountedAmount: applyDiscountPercent(
-      originalAmount,
+      base.chargeAmount,
       banner.discountPercent
     ),
     couponCode: banner.couponCode,
     bannerId: banner.id,
     bannerTitle: banner.title,
+    isEarlyBird: base.isEarlyBird,
   };
-}
-
-export function isOfferOpen(banner: Pick<Banner, "closesAt">): boolean {
-  if (!banner.closesAt) return true;
-  return new Date(banner.closesAt).getTime() > Date.now();
 }

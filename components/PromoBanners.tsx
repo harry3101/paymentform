@@ -25,7 +25,7 @@ export default function PromoBanners() {
       {banners.map((banner) => (
         <div
           key={banner.id}
-          className="overflow-hidden rounded-2xl border border-neon-purple/35 bg-[#12061f]/90 px-5 py-4 shadow-glow-sm backdrop-blur"
+          className="overflow-hidden rounded-2xl border border-white/10 bg-[#0c0812]/92 px-5 py-4 backdrop-blur"
           style={{
             backgroundColor: banner.backgroundColor,
             color: banner.textColor,

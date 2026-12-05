@@ -20,10 +20,10 @@ export default function HeroInteractiveMark() {
     <button
       type="button"
       onClick={onActivate}
-      className="animate-float relative mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-neon-purple/40 bg-black/40 shadow-glow outline-none transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-neon-purple/60"
+      className="animate-float relative mb-6 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/12 bg-black/40 outline-none transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-white/30"
       aria-label="SOC Arena — tap for a surprise"
     >
-      <span className="font-mono text-3xl font-black text-neon-purple glow-text">
+      <span className="font-mono text-3xl font-black text-white/85">
         {"{|}"}
       </span>
       {burst ? (

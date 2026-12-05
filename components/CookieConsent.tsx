@@ -38,7 +38,7 @@ export default function CookieConsent() {
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-[90] p-4 sm:p-5">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3 rounded-2xl border border-neon-purple/40 bg-[#12061f]/95 p-4 shadow-glow backdrop-blur-xl sm:flex-row sm:items-center sm:gap-4 sm:p-5">
+      <div className="mx-auto flex max-w-3xl flex-col gap-3 rounded-2xl border border-white/10 bg-[#0c0812]/95 p-4 backdrop-blur-xl sm:flex-row sm:items-center sm:gap-4 sm:p-5">
         <p className="flex-1 text-sm leading-relaxed text-white/75">
           We use essential cookies for registration/payment and may use optional
           cookies for improvements. See our{" "}

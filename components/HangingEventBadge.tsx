@@ -13,16 +13,16 @@ export default function HangingEventBadge() {
       className="hanging-badge group fixed left-3 top-0 z-[70] w-[42px] outline-none sm:left-4 sm:w-[52px] lg:left-5 lg:w-[64px]"
       aria-label="SOC Arena — open registration"
     >
-      <span className="hanging-badge__ribbon relative block overflow-hidden rounded-b-md border border-neon-purple/50 bg-gradient-to-b from-neon-deep to-[#3b0764] px-1 pb-4 pt-2 shadow-glow-sm transition group-hover:brightness-110">
+      <span className="hanging-badge__ribbon relative block overflow-hidden rounded-b-md border border-white/15 bg-gradient-to-b from-[#1a1028] to-[#0c0812] px-1 pb-4 pt-2 transition group-hover:brightness-110">
         <span className="block text-center font-mono text-[8px] font-bold uppercase leading-tight tracking-wide text-white sm:text-[9px] lg:text-[10px]">
           SOC
           <br />
           Arena
           <br />
-          <span className="mt-1 inline-block text-neon-pink">Open</span>
+          <span className="mt-1 inline-block text-emerald-400/90">Open</span>
         </span>
         <span
-          className="hanging-badge__notch absolute bottom-0 left-1/2 h-3 w-3 -translate-x-1/2 translate-y-1/2 rotate-45 border-b border-r border-neon-purple/50 bg-[#3b0764]"
+          className="hanging-badge__notch absolute bottom-0 left-1/2 h-3 w-3 -translate-x-1/2 translate-y-1/2 rotate-45 border-b border-r border-white/15 bg-[#0c0812]"
           aria-hidden
         />
       </span>

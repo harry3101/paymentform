@@ -36,7 +36,7 @@ export default function EarlyBirdOffer() {
   return (
     <section className="relative z-10 mx-auto w-full max-w-3xl px-4 pb-6 sm:px-6">
       <div
-        className="overflow-hidden rounded-3xl border border-neon-purple/40 p-5 shadow-glow sm:p-7"
+        className="overflow-hidden rounded-3xl border border-white/10 p-5 sm:p-7"
         style={{
           background: `linear-gradient(145deg, ${banner.backgroundColor}ee, #0a0414 70%)`,
           color: banner.textColor || "#fff",
