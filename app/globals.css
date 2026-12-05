@@ -210,6 +210,22 @@ body::before {
   box-shadow: none;
 }
 
+.qr-card__glow {
+  background: linear-gradient(
+    145deg,
+    rgba(252, 176, 69, 0.45),
+    rgba(225, 48, 108, 0.4),
+    rgba(131, 58, 180, 0.35)
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-card {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
 /* —— HackEPS-style banner helpers —— */
 .hackeps-banner__top {
   padding-bottom: 0.5rem;
