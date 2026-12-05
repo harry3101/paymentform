@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { isAuthorizedAdmin } from "@/lib/admin-auth";
 import { publicPaymentView } from "@/lib/ownership";
-import { listPaymentOrders } from "@/lib/payment-store";
+import {
+  deleteParticipantByOrderId,
+  getPaymentByOrderId,
+  listPaymentOrders,
+} from "@/lib/payment-store";
+import { securityLog } from "@/lib/security/redact";
 
 export async function GET(request: Request) {
   if (!isAuthorizedAdmin(request)) {
@@ -47,6 +52,65 @@ export async function GET(request: Request) {
         ok: false,
         error: "SERVER_ERROR",
         message: "Could not load payments",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+/** DELETE /api/admin/payments?orderId=... — permanently remove participant data */
+export async function DELETE(request: Request) {
+  if (!isAuthorizedAdmin(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Unauthorized", message: "Unauthorized" },
+      { status: 401 }
+    );
+  }
+
+  try {
+    const { searchParams } = new URL(request.url);
+    const orderId = (searchParams.get("orderId") || "").trim();
+    if (!orderId) {
+      return NextResponse.json(
+        { ok: false, error: "INVALID_REQUEST", message: "orderId is required" },
+        { status: 400 }
+      );
+    }
+
+    const existing = await getPaymentByOrderId(orderId);
+    if (!existing) {
+      return NextResponse.json(
+        { ok: false, error: "NOT_FOUND", message: "Participant not found" },
+        { status: 404 }
+      );
+    }
+
+    const deleted = await deleteParticipantByOrderId(orderId);
+    if (!deleted) {
+      return NextResponse.json(
+        { ok: false, error: "NOT_FOUND", message: "Participant not found" },
+        { status: 404 }
+      );
+    }
+
+    securityLog("alert", "ADMIN_PARTICIPANT_DELETED", {
+      orderId,
+      participantId: existing.participantId,
+      status: existing.status,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      deleted: true,
+      orderId,
+      participantId: existing.participantId,
+    });
+  } catch {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: "SERVER_ERROR",
+        message: "Could not delete participant",
       },
       { status: 500 }
     );

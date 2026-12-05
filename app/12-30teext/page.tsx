@@ -452,6 +452,37 @@ export default function OpsPage() {
     }
   }
 
+  async function removeParticipant(p: Payment) {
+    const label =
+      p.participantId ||
+      p.student.fullName ||
+      p.student.email ||
+      p.orderId;
+    const ok = window.confirm(
+      `Delete participant data for "${label}"?\n\nThis permanently removes their registration and payment record from the database. This cannot be undone.`
+    );
+    if (!ok) return;
+
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/admin/payments?orderId=${encodeURIComponent(p.orderId)}`,
+        { method: "DELETE", headers }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(
+          data?.message || data?.error || "Could not delete participant"
+        );
+      }
+      await loadPayments();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not delete participant"
+      );
+    }
+  }
+
   if (!authed) {
     return (
       <main className="container" style={{ maxWidth: 480 }}>
@@ -917,6 +948,7 @@ export default function OpsPage() {
                   <th>Status</th>
                   <th>Payment ID</th>
                   <th>Paid at</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -964,11 +996,21 @@ export default function OpsPage() {
                       <code>{p.paymentId || "—"}</code>
                     </td>
                     <td>{p.paidAt ? new Date(p.paidAt).toLocaleString() : "—"}</td>
+                    <td>
+                      <button
+                        className="btn danger"
+                        type="button"
+                        style={{ padding: "6px 10px", fontSize: 12 }}
+                        onClick={() => removeParticipant(p)}
+                      >
+                        Delete
+                      </button>
+                    </td>
                   </tr>
                 ))}
                 {!payments.length ? (
                   <tr>
-                    <td colSpan={8} className="muted">
+                    <td colSpan={9} className="muted">
                       No participants in MongoDB yet.
                     </td>
                   </tr>

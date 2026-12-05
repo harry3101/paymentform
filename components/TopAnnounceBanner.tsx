@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import Countdown3D from "@/components/Countdown3D";
 import EarlyBirdFeeLabel from "@/components/EarlyBirdFeeLabel";
@@ -11,11 +11,12 @@ import type { PublicBanner } from "@/lib/banner-types";
 const INSTAGRAM_URL = "https://www.instagram.com/curious_rabit/";
 
 /**
- * Full-bleed announce banner — admin copy + countdown + early-bird fee,
- * with Curious Rabit Instagram QR on the right in an animated card.
+ * Full-bleed announce banner — early-bird fee, countdown,
+ * TECHBOOZ logo + Instagram QR on the right.
  */
 export default function TopAnnounceBanner() {
   const [banner, setBanner] = useState<PublicBanner | null>(null);
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     fetch("/api/banners")
@@ -87,7 +88,7 @@ export default function TopAnnounceBanner() {
       </p>
 
       <div className="relative px-4 pb-4 pt-5 sm:px-6 sm:pb-5 sm:pt-6">
-        <div className="relative mx-auto grid max-w-6xl items-center gap-6 lg:grid-cols-[minmax(0,1fr)_160px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_176px]">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-6 lg:grid-cols-[minmax(0,1fr)_200px] lg:gap-8 xl:grid-cols-[minmax(0,1fr)_220px]">
           <div className="relative flex w-full flex-col items-center text-center lg:items-start lg:pr-2 lg:text-left">
             <p className="mb-3 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-white/50 sm:text-xs">
               {badge}
@@ -140,37 +141,92 @@ export default function TopAnnounceBanner() {
             ) : null}
           </div>
 
-          {/* Instagram QR — animated card on the right */}
-          <motion.a
-            href={INSTAGRAM_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Scan to follow @curious_rabit on Instagram"
-            className="qr-card group relative mx-auto w-[140px] shrink-0 sm:w-[150px] lg:mx-0 lg:w-full lg:justify-self-end"
-            initial={{ opacity: 0, y: 18, rotate: -2 }}
-            animate={{ opacity: 1, y: [0, -6, 0], rotate: [-1.2, 1.2, -1.2] }}
-            transition={{
-              opacity: { duration: 0.5 },
-              y: { duration: 4.5, repeat: Infinity, ease: "easeInOut" },
-              rotate: { duration: 6, repeat: Infinity, ease: "easeInOut" },
-            }}
-            whileHover={{ scale: 1.05, rotate: 0 }}
-          >
-            <span className="qr-card__glow absolute -inset-2 rounded-2xl opacity-60 blur-lg transition group-hover:opacity-100" />
-            <span className="relative block overflow-hidden rounded-xl border border-white/15 bg-white p-1.5 shadow-[0_14px_36px_rgba(0,0,0,0.45)]">
-              <Image
-                src="/curious-rabit-instagram-qr.jpg"
-                alt="Instagram QR for @curious_rabit"
-                width={320}
-                height={320}
-                className="h-auto w-full rounded-lg object-cover"
-                priority
-              />
-              <span className="mt-1.5 block text-center font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-black/55">
-                Scan · @curious_rabit
+          {/* Right column: TECHBOOZ logo + Instagram QR */}
+          <div className="mx-auto flex w-[180px] flex-col items-center gap-4 self-start sm:w-[200px] lg:mx-0 lg:w-full lg:justify-self-end lg:-mt-2">
+            <motion.div
+              className="partner-chip relative -mt-1 w-full sm:-mt-2 lg:-mt-4"
+              initial={reduceMotion ? false : { opacity: 0, y: -18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={
+                reduceMotion
+                  ? { duration: 0 }
+                  : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }
+              }
+            >
+              <div
+                className={`partner-chip__float ${reduceMotion ? "" : "animate-float"}`}
+              >
+                <span className="partner-chip__accent" aria-hidden />
+                <span className="relative flex w-full flex-col items-center gap-1.5 rounded-xl border border-white/10 bg-white px-3 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.35)]">
+                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 sm:text-[11px]">
+                    In collaboration with
+                  </span>
+                  <Image
+                    src="/techbooz-logo.png"
+                    alt="TECHBOOZ"
+                    width={280}
+                    height={72}
+                    className="h-auto w-full max-w-[180px] object-contain object-center"
+                    priority
+                  />
+                </span>
+              </div>
+            </motion.div>
+
+            <motion.a
+              href={INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Scan to follow @curious_rabit on Instagram"
+              className="qr-card group relative w-[140px] sm:w-[150px]"
+              initial={
+                reduceMotion
+                  ? { opacity: 1, y: 0, rotate: 0 }
+                  : { opacity: 0, y: 18, rotate: -2 }
+              }
+              animate={
+                reduceMotion
+                  ? { opacity: 1, y: 0, rotate: 0 }
+                  : { opacity: 1, y: [0, -6, 0], rotate: [-1.2, 1.2, -1.2] }
+              }
+              transition={{
+                opacity: { duration: reduceMotion ? 0 : 0.5 },
+                y: reduceMotion
+                  ? { duration: 0 }
+                  : { duration: 4.5, repeat: Infinity, ease: "easeInOut" },
+                rotate: reduceMotion
+                  ? { duration: 0 }
+                  : { duration: 6, repeat: Infinity, ease: "easeInOut" },
+              }}
+              whileHover={reduceMotion ? undefined : { scale: 1.04, rotate: 0 }}
+            >
+              <span className="qr-card__glow absolute -inset-2 rounded-2xl opacity-50 blur-lg transition group-hover:opacity-80" />
+              <span className="relative block overflow-hidden rounded-2xl border border-white/10 bg-[#0c0812]/92 p-2.5 backdrop-blur-md transition group-hover:border-white/20">
+                <span className="mb-2 flex items-center justify-between gap-1 px-0.5">
+                  <span className="font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                    Instagram
+                  </span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400/80" />
+                </span>
+                <span className="relative block overflow-hidden rounded-xl border border-white/10 bg-black/40 p-1">
+                  <Image
+                    src="/curious-rabit-instagram-qr.jpg"
+                    alt="Instagram QR for @curious_rabit"
+                    width={320}
+                    height={320}
+                    className="qr-card__image h-auto w-full rounded-lg object-cover"
+                    priority
+                  />
+                </span>
+                <span className="mt-2 block text-center font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-mist-400">
+                  @curious_rabit
+                </span>
+                <span className="mt-0.5 block text-center text-[9px] text-white/35">
+                  Scan to follow
+                </span>
               </span>
-            </span>
-          </motion.a>
+            </motion.a>
+          </div>
         </div>
       </div>
     </section>

@@ -80,6 +80,41 @@ export default function HomePage() {
             </div>
           ))}
         </div>
+
+        {/* TECHBOOZ partner benefits — directly below prize pool */}
+        <div id="techbooz-partnership" className="mt-14">
+          <p className="font-mono text-base font-bold uppercase tracking-[0.18em] text-white/55 sm:text-lg">
+            In collaboration with TECHBOOZ
+          </p>
+          <div className="mt-6 grid gap-5 sm:grid-cols-3">
+            {[
+              {
+                title: "Partner collaboration",
+                body: "TECHBOOZ collaborates with Curious Rabit on SOC Arena to support student cybersecurity talent.",
+              },
+              {
+                title: "Partner discounts",
+                body: "Exclusive discounts for registered participants through our TECHBOOZ partnership.",
+              },
+              {
+                title: "Top 25 interviews",
+                body: "Interview opportunity for the top 25 students based on performance in the arena.",
+              },
+            ].map((card) => (
+              <article
+                key={card.title}
+                className="partner-pill glass-card group relative overflow-hidden"
+              >
+                <h3 className="text-xl font-bold text-white sm:text-2xl">
+                  {card.title}
+                </h3>
+                <p className="mt-3 text-[17px] leading-relaxed text-white/70 sm:text-lg">
+                  {card.body}
+                </p>
+              </article>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section
@@ -92,20 +127,20 @@ export default function HomePage() {
 
         <div className="mt-10 grid gap-6 lg:grid-cols-2">
           <article className="glass-card group relative overflow-hidden">
-            <p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-white/45">
+            <p className="font-mono text-sm font-bold uppercase tracking-[0.18em] text-white/45">
               Day 1 · Phase 1
             </p>
-            <h3 className="mt-3 text-xl font-bold text-white sm:text-2xl">
+            <h3 className="mt-3 text-2xl font-bold text-white sm:text-3xl">
               Cybersecurity Career Guidance &amp; Hands-on Workshop
             </h3>
-            <p className="mt-2 text-sm font-semibold text-white/50">3–4 Hours</p>
-            <ul className="mt-6 space-y-3">
+            <p className="mt-2 text-base font-semibold text-white/50">3–4 Hours</p>
+            <ul className="mt-6 space-y-3.5">
               {phase1.map((item) => (
                 <li
                   key={item}
-                  className="flex gap-3 text-[15px] leading-relaxed text-white/75"
+                  className="flex gap-3 text-base leading-relaxed text-white/75 sm:text-[17px]"
                 >
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/80" />
+                  <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400/80" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -113,20 +148,20 @@ export default function HomePage() {
           </article>
 
           <article className="glass-card group relative overflow-hidden">
-            <p className="font-mono text-xs font-bold uppercase tracking-[0.18em] text-white/45">
+            <p className="font-mono text-sm font-bold uppercase tracking-[0.18em] text-white/45">
               Day 2 · Phase 2
             </p>
-            <h3 className="mt-3 text-xl font-bold text-white sm:text-2xl">
+            <h3 className="mt-3 text-2xl font-bold text-white sm:text-3xl">
               SOC Arena Hackathon
             </h3>
-            <p className="mt-2 text-sm font-semibold text-white/50">2 Hours</p>
-            <ul className="mt-6 space-y-3">
+            <p className="mt-2 text-base font-semibold text-white/50">2 Hours</p>
+            <ul className="mt-6 space-y-3.5">
               {phase2.map((item) => (
                 <li
                   key={item}
-                  className="flex gap-3 text-[15px] leading-relaxed text-white/75"
+                  className="flex gap-3 text-base leading-relaxed text-white/75 sm:text-[17px]"
                 >
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400/80" />
+                  <span className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400/80" />
                   <span>{item}</span>
                 </li>
               ))}

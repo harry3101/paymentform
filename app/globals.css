@@ -148,6 +148,31 @@ body::before {
   }
 }
 
+/* Mobile-friendly 2D wave drift (no 3D rotate — avoids jank/clipping) */
+@keyframes wave-drift-mobile {
+  0% {
+    transform: translate3d(-3%, 0, 0);
+  }
+  50% {
+    transform: translate3d(3%, -1.5%, 0);
+  }
+  100% {
+    transform: translate3d(-3%, 0, 0);
+  }
+}
+
+@keyframes wave-drift-mobile-alt {
+  0% {
+    transform: translate3d(2.5%, 1%, 0);
+  }
+  50% {
+    transform: translate3d(-3.5%, -1%, 0);
+  }
+  100% {
+    transform: translate3d(2.5%, 1%, 0);
+  }
+}
+
 @keyframes wave-drift {
   0% {
     transform: translate3d(-4%, 0, 0) rotateX(18deg) rotateZ(-6deg);
@@ -204,19 +229,103 @@ body::before {
   animation: float-y 5s ease-in-out infinite;
 }
 
+.hero-waves {
+  perspective: none;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
+}
+
+.hero-waves__layer {
+  will-change: transform;
+  backface-visibility: hidden;
+  transform-origin: 50% 100%;
+}
+
+.hero-waves__layer--a {
+  animation: wave-drift-mobile 9s ease-in-out infinite;
+}
+
+.hero-waves__layer--b {
+  animation: wave-drift-mobile-alt 11s ease-in-out infinite;
+}
+
+@media (min-width: 768px) {
+  .hero-waves {
+    perspective: 900px;
+  }
+
+  .hero-waves__layer--a {
+    animation: wave-drift 10s ease-in-out infinite;
+    transform-style: preserve-3d;
+  }
+
+  .hero-waves__layer--b {
+    animation: wave-drift-alt 12s ease-in-out infinite;
+    transform-style: preserve-3d;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-waves__layer--a,
+  .hero-waves__layer--b,
+  .animate-wave,
+  .animate-wave-alt {
+    animation: none !important;
+  }
+}
+
 .banner-blend {
   background: transparent;
   border: 0;
   box-shadow: none;
 }
 
-.qr-card__glow {
+.partner-chip {
+  display: block;
+  position: relative;
+  width: 100%;
+}
+
+.partner-chip__float {
+  position: relative;
+  width: 100%;
+}
+
+.partner-chip__accent {
+  position: absolute;
+  inset: -1px;
+  border-radius: 0.85rem;
   background: linear-gradient(
-    145deg,
-    rgba(252, 176, 69, 0.45),
-    rgba(225, 48, 108, 0.4),
-    rgba(131, 58, 180, 0.35)
+    120deg,
+    rgba(163, 33, 142, 0.55),
+    rgba(255, 255, 255, 0.12),
+    rgba(163, 33, 142, 0.35)
   );
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.partner-chip__float > span:last-child {
+  position: relative;
+  z-index: 1;
+}
+
+.partner-pill {
+  border-left: 2px solid rgba(163, 33, 142, 0.55);
+}
+
+.qr-card__glow {
+  background: radial-gradient(
+    circle at 50% 40%,
+    rgba(167, 139, 250, 0.28),
+    rgba(12, 8, 18, 0) 70%
+  );
+}
+
+/* Softly seat the IG QR into the dark UI without hurting scan contrast */
+.qr-card__image {
+  filter: saturate(0.85) contrast(1.05);
 }
 
 @media (prefers-reduced-motion: reduce) {

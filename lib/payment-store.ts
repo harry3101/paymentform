@@ -599,6 +599,17 @@ export async function isUsernameTaken(
   return Boolean(existing);
 }
 
+/** Permanently delete a participant / payment row by orderId. */
+export async function deleteParticipantByOrderId(
+  orderId: string
+): Promise<boolean> {
+  const id = orderId.trim();
+  if (!id) return false;
+  const col = await participants();
+  const result = await col.deleteOne({ orderId: id });
+  return result.deletedCount === 1;
+}
+
 /** Mark expired pending rows (backup if TTL index not active yet). */
 export async function cleanupExpiredPending(limit = 200): Promise<number> {
   const col = await participants();

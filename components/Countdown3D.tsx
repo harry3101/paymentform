@@ -61,10 +61,10 @@ export default function Countdown3D({ closesAt }: Props) {
     return (
       <div className="countdown-3d mt-6 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-5 py-4 text-center">
         <p className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-rose-200/80">
-          Hackathon window
+          Early bird
         </p>
         <p className="mt-1 font-display text-lg font-bold text-white">
-          Registration closed
+          Early bird closed
         </p>
         <p className="mt-1 text-xs text-white/55">Ended {closingLabel}</p>
       </div>
@@ -81,11 +81,9 @@ export default function Countdown3D({ closesAt }: Props) {
   return (
     <div className="countdown-3d mt-6 w-full max-w-xl">
       <p className="mb-3 text-center font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-neon-pink/90">
-        Remaining until close
+        Early bird closes in
       </p>
-      <p className="mb-4 text-center text-xs text-white/45">
-        Closes {closingLabel}
-      </p>
+      <p className="mb-4 text-center text-xs text-white/45">{closingLabel}</p>
 
       <div className="countdown-3d__stage">
         <div className="countdown-3d__floor" aria-hidden />
