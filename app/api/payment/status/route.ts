@@ -1,5 +1,6 @@
 import { assertOrderAccess, notFoundResponse } from "@/lib/order-access";
 import {
+  ensurePaidParticipantId,
   getPaymentByOrderId,
   getPaymentByRazorpayOrderId,
 } from "@/lib/payment-store";
@@ -67,6 +68,10 @@ export async function POST(request: Request) {
 
     if (!local || !assertOrderAccess(local, accessToken)) {
       return notFoundResponse() as unknown as Response;
+    }
+
+    if (local.status === "paid" && !local.participantId) {
+      local = (await ensurePaidParticipantId(local.orderId)) || local;
     }
 
     return apiOk(

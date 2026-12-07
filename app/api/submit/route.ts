@@ -1,12 +1,9 @@
-import {
-  isMailConfigured,
-  sendParticipantConfirmationEmail,
-} from "@/lib/mail";
 import { assertPaidAccess, notFoundResponse } from "@/lib/order-access";
 import {
   getPaymentByOrderId,
   markOrderSubmitted,
 } from "@/lib/payment-store";
+import { sendConfirmationForPaidOrder } from "@/lib/send-confirmation";
 import { apiError, apiOk, newRequestId } from "@/lib/security/errors";
 import { securityLog } from "@/lib/security/redact";
 import {
@@ -22,6 +19,7 @@ export const maxDuration = 60;
 /**
  * Accept submission only for a PAID order the caller owns.
  * Pending tokens are rejected.
+ * Confirmation email is sent (or retried) even on already-submitted rows.
  */
 export async function POST(request: Request) {
   const requestId = newRequestId();
@@ -65,20 +63,6 @@ export async function POST(request: Request) {
       });
     }
 
-    if (order.submitted) {
-      return apiOk(
-        {
-          message: "Already submitted",
-          participantId: order.participantId,
-          orderId: order.orderId,
-          emailSent: false,
-          alreadySubmitted: true,
-        },
-        200,
-        requestId
-      );
-    }
-
     const email = body.email;
     const phone = normalizePhoneE164(body.phone);
     const submitLast10 = phoneLast10(phone || body.phone);
@@ -95,43 +79,30 @@ export async function POST(request: Request) {
       return apiError(403, "UNAUTHORIZED", "Not allowed", { requestId });
     }
 
-    const updated = await markOrderSubmitted(order.orderId);
-    // Re-load so participantId is always present for the confirmation mail
-    const reloaded = await getPaymentByOrderId(order.orderId);
-    const finalOrder =
-      reloaded || updated || { ...order, submitted: true };
-
-    let emailSent = false;
-    if (isMailConfigured()) {
-      if (!finalOrder.participantId) {
-        securityLog("error", "SUBMIT_MISSING_PARTICIPANT_ID", {
-          requestId,
-          orderId: order.orderId,
-        });
-      } else {
-        const mail = await sendParticipantConfirmationEmail(finalOrder);
-        emailSent = mail.sent;
-        if (!mail.sent) {
-          securityLog("warn", "SUBMIT_EMAIL_FAIL", {
-            requestId,
-            err: mail.error,
-          });
-        }
-      }
+    const alreadySubmitted = Boolean(order.submitted);
+    if (!alreadySubmitted) {
+      await markOrderSubmitted(order.orderId);
     }
+
+    const mail = await sendConfirmationForPaidOrder(order, {
+      requestId,
+      source: alreadySubmitted ? "submit-retry" : "submit",
+    });
 
     securityLog("info", "SUBMIT_OK", {
       requestId,
       orderId: order.orderId,
-      emailSent,
+      emailSent: mail.sent,
+      alreadySubmitted,
     });
 
     return apiOk(
       {
-        message: "Submission received",
-        participantId: finalOrder.participantId,
+        message: alreadySubmitted ? "Already submitted" : "Submission received",
+        participantId: mail.order.participantId,
         orderId: order.orderId,
-        emailSent,
+        emailSent: mail.sent,
+        alreadySubmitted,
       },
       200,
       requestId

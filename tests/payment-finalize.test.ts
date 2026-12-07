@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getPaymentByRazorpayOrderId: vi.fn(),
   updateRegistrationPaid: vi.fn(),
   ensureUniqueParticipantId: vi.fn(),
+  ensurePaidParticipantId: vi.fn(),
   fetchRazorpayPayment: vi.fn(),
   verifyCheckoutSignature: vi.fn(),
   getRazorpayConfig: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock("@/lib/payment-store", () => ({
   getPaymentByRazorpayOrderId: mocks.getPaymentByRazorpayOrderId,
   updateRegistrationPaid: mocks.updateRegistrationPaid,
   ensureUniqueParticipantId: mocks.ensureUniqueParticipantId,
+  ensurePaidParticipantId: mocks.ensurePaidParticipantId,
 }));
 
 vi.mock("@/lib/razorpay", () => ({
@@ -69,6 +71,9 @@ describe("finalizePaidRegistration", () => {
     vi.clearAllMocks();
     mocks.getRazorpayConfig.mockReturnValue({ isConfigured: true });
     mocks.ensureUniqueParticipantId.mockResolvedValue("PARTID01");
+    mocks.ensurePaidParticipantId.mockImplementation(
+      async (_orderId: string) => paid
+    );
     mocks.verifyCheckoutSignature.mockReturnValue(true);
     mocks.fetchRazorpayPayment.mockResolvedValue({
       id: "pay_1",

@@ -3,6 +3,7 @@ import { isAuthorizedAdmin } from "@/lib/admin-auth";
 import { publicPaymentView } from "@/lib/ownership";
 import {
   deleteParticipantByOrderId,
+  ensurePaidParticipantId,
   getPaymentByOrderId,
   listPaymentOrders,
 } from "@/lib/payment-store";
@@ -27,9 +28,20 @@ export async function GET(request: Request) {
       | "expired"
       | null;
 
-    const payments = await listPaymentOrders(
+    let payments = await listPaymentOrders(
       status ? { status } : undefined
     );
+
+    // Heal any paid rows still missing participantId (shows correctly in admin)
+    const missing = payments.filter(
+      (p) => p.status === "paid" && !p.participantId
+    );
+    if (missing.length) {
+      await Promise.all(
+        missing.map((p) => ensurePaidParticipantId(p.orderId))
+      );
+      payments = await listPaymentOrders(status ? { status } : undefined);
+    }
 
     const paidCount = payments.filter((p) => p.status === "paid").length;
     const totalPaidAmount = payments

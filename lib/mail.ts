@@ -21,26 +21,34 @@ export function isMailConfigured(): boolean {
   );
 }
 
-function createTransport() {
+function createTransport(options?: { port?: number; secure?: boolean }) {
   const host = env("SMTP_HOST");
-  const port = Number(env("SMTP_PORT") || 465);
+  const port = options?.port ?? Number(env("SMTP_PORT") || 465);
   const secureFlag = env("SMTP_SECURE");
   const secure =
-    secureFlag === "true" ||
-    secureFlag === "1" ||
-    (!secureFlag && port === 465);
+    options?.secure ??
+    (secureFlag === "true" ||
+      secureFlag === "1" ||
+      (!secureFlag && port === 465));
+  // Port 587 uses STARTTLS; often required from Vercel when 465 is blocked
+  const requireTLS = !secure && (port === 587 || port === 25);
 
   return nodemailer.createTransport({
     host,
     port,
     secure,
+    requireTLS,
     auth: {
       user: env("SMTP_USER"),
       pass: env("SMTP_PASS"),
     },
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
+    tls: {
+      minVersion: "TLSv1.2",
+      servername: host,
+    },
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 30_000,
   });
 }
 
@@ -250,24 +258,39 @@ async function sendViaSmtp(options: {
   html: string;
   attachments?: { filename: string; content: Buffer; contentType?: string }[];
 }): Promise<void> {
-  const transport = createTransport();
-  await withTimeout(
-    transport.sendMail({
-      from: options.from,
-      to: options.to,
-      replyTo: options.replyTo,
-      subject: options.subject,
-      text: options.text,
-      html: options.html,
-      attachments: options.attachments?.map((a) => ({
-        filename: a.filename,
-        content: a.content,
-        contentType: a.contentType,
-      })),
-    }),
-    25_000,
-    "SMTP send"
-  );
+  const mailPayload = {
+    from: options.from,
+    to: options.to,
+    replyTo: options.replyTo,
+    subject: options.subject,
+    text: options.text,
+    html: options.html,
+    attachments: options.attachments?.map((a) => ({
+      filename: a.filename,
+      content: a.content,
+      contentType: a.contentType,
+    })),
+  };
+
+  const configuredPort = Number(env("SMTP_PORT") || 465);
+  try {
+    await withTimeout(
+      createTransport().sendMail(mailPayload),
+      35_000,
+      "SMTP send"
+    );
+  } catch (err) {
+    // Vercel → GoDaddy: 465 often fails; retry once on 587 STARTTLS
+    if (configuredPort === 465) {
+      await withTimeout(
+        createTransport({ port: 587, secure: false }).sendMail(mailPayload),
+        35_000,
+        "SMTP send (587 fallback)"
+      );
+      return;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -284,11 +307,11 @@ export async function sendParticipantConfirmationEmail(
     };
   }
 
-  // Always re-load from DB so participantId is never missing in the mail body
+  // Always re-load from DB so participantId / student fields are fresh
   let finalOrder = order;
   try {
     const fresh = await getPaymentByOrderId(order.orderId);
-    if (fresh?.participantId) {
+    if (fresh) {
       finalOrder = fresh;
     }
   } catch {
@@ -312,7 +335,15 @@ export async function sendParticipantConfirmationEmail(
       finalOrder,
       template
     );
-    const attachment = resolveAttachment(template);
+    // Attachments often time out on serverless SMTP — send body first; attach best-effort
+    let attachment:
+      | { filename: string; content: Buffer; contentType?: string }
+      | undefined;
+    try {
+      attachment = resolveAttachment(template);
+    } catch {
+      attachment = undefined;
+    }
 
     await sendViaSmtp({
       from,
@@ -328,15 +359,16 @@ export async function sendParticipantConfirmationEmail(
     if (adminTo) {
       try {
         const uname = usernameOf(finalOrder);
+        const pid = finalOrder.participantId || "—";
         await sendViaSmtp({
           from,
           to: adminTo,
           replyTo,
-          subject: `[New registration] ${finalOrder.participantId} — ${finalOrder.student.fullName}`,
+          subject: `[New registration] ${pid} — ${finalOrder.student.fullName}`,
           text: [
-            `New participant submitted.`,
+            `New participant registered.`,
             ``,
-            `Participant ID: ${finalOrder.participantId}`,
+            `Participant ID: ${pid}`,
             `Name: ${finalOrder.student.fullName}`,
             `Username: @${uname || "—"}`,
             `Email: ${finalOrder.student.email}`,
@@ -347,7 +379,7 @@ export async function sendParticipantConfirmationEmail(
             `Payment ID: ${finalOrder.paymentId || "—"}`,
             `Order ID: ${finalOrder.orderId}`,
           ].join("\n"),
-          html: `<p>Participant ID <strong>${escapeHtml(finalOrder.participantId || "—")}</strong> — ${escapeHtml(finalOrder.student.fullName)} (@${escapeHtml(uname || "—")}) · ${escapeHtml(finalOrder.student.email)}</p>`,
+          html: `<p>Participant ID <strong>${escapeHtml(pid)}</strong> — ${escapeHtml(finalOrder.student.fullName)} (@${escapeHtml(uname || "—")}) · ${escapeHtml(finalOrder.student.email)}</p>`,
         });
       } catch (adminErr) {
         void adminErr;
@@ -357,6 +389,24 @@ export async function sendParticipantConfirmationEmail(
     return { sent: true, provider: "smtp" };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to send email";
-    return { sent: false, error: message, provider: "smtp" };
+    // Retry once without attachment (common Vercel SMTP timeout cause)
+    try {
+      const template = await getParticipantEmailTemplate();
+      const { subject, text, html } = buildParticipantContent(
+        finalOrder,
+        template
+      );
+      await sendViaSmtp({
+        from,
+        to,
+        replyTo,
+        subject,
+        text,
+        html,
+      });
+      return { sent: true, provider: "smtp" };
+    } catch {
+      return { sent: false, error: message, provider: "smtp" };
+    }
   }
 }

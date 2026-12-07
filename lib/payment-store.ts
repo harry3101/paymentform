@@ -40,6 +40,11 @@ export interface PaymentOrder {
   discountPercent?: number;
   originalAmount?: number;
   submitted?: boolean;
+  /** Set after confirmation email successfully reaches SMTP */
+  confirmationEmailSent?: boolean;
+  confirmationEmailSentAt?: string | null;
+  confirmationEmailClaimedAt?: string | null;
+  confirmationEmailError?: string | null;
   expiresAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -219,6 +224,53 @@ async function ensureParticipantIndexes(
         { _id: doc._id },
         { $set: { "student.phoneLast10": digits.slice(-10) } }
       );
+    }
+  } catch {
+    /* non-fatal */
+  }
+
+  // Heal paid rows that somehow never received a participantId
+  try {
+    const missingId = await col
+      .find({
+        status: "paid",
+        $or: [
+          { participantId: null },
+          { participantId: { $exists: false } },
+          { participantId: "" },
+        ],
+      })
+      .project({ _id: 1 })
+      .limit(500)
+      .toArray();
+    for (const doc of missingId) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const id = generateParticipantId();
+        try {
+          const r = await col.updateOne(
+            {
+              _id: doc._id,
+              status: "paid",
+              $or: [
+                { participantId: null },
+                { participantId: { $exists: false } },
+                { participantId: "" },
+              ],
+            },
+            {
+              $set: {
+                participantId: id,
+                updatedAt: new Date().toISOString(),
+              },
+            }
+          );
+          if (r.matchedCount === 0 || r.modifiedCount === 1) break;
+        } catch (err) {
+          const code = (err as { code?: number })?.code;
+          if (code === 11000) continue;
+          break;
+        }
+      }
     }
   } catch {
     /* non-fatal */
@@ -441,6 +493,144 @@ export async function updateRegistrationPaid(options: {
     { returnDocument: "after" }
   );
   return stripId(result);
+}
+
+const MISSING_PARTICIPANT_ID_FILTER = {
+  $or: [
+    { participantId: null },
+    { participantId: { $exists: false } },
+    { participantId: "" },
+  ],
+};
+
+/**
+ * Paid rows must always have a participantId. Backfills atomically if missing.
+ */
+export async function ensurePaidParticipantId(
+  orderId: string
+): Promise<PaymentOrder | null> {
+  const existing = await getPaymentByOrderId(orderId);
+  if (!existing) return null;
+  if (existing.status !== "paid") return existing;
+  if (existing.participantId) return existing;
+
+  const col = await participants();
+  for (let i = 0; i < 10; i++) {
+    const participantId = await ensureUniqueParticipantId();
+    try {
+      const result = await col.findOneAndUpdate(
+        {
+          orderId,
+          status: "paid",
+          ...MISSING_PARTICIPANT_ID_FILTER,
+        },
+        {
+          $set: {
+            participantId,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+        { returnDocument: "after" }
+      );
+      const updated = stripId(result);
+      if (updated?.participantId) return updated;
+      return getPaymentByOrderId(orderId);
+    } catch (err) {
+      const code = (err as { code?: number })?.code;
+      if (code === 11000) continue;
+      throw err;
+    }
+  }
+  return getPaymentByOrderId(orderId);
+}
+
+const EMAIL_CLAIM_STALE_MS = 90_000;
+
+/**
+ * Claim the right to send confirmation mail (idempotent across verify/submit/webhook).
+ * Returns null if another worker already sent or holds a fresh claim.
+ */
+export async function claimConfirmationEmailSend(
+  orderId: string
+): Promise<PaymentOrder | null> {
+  const col = await participants();
+  const now = new Date();
+  const staleBefore = new Date(now.getTime() - EMAIL_CLAIM_STALE_MS).toISOString();
+  const result = await col.findOneAndUpdate(
+    {
+      orderId,
+      status: "paid",
+      confirmationEmailSent: { $ne: true },
+      $or: [
+        { confirmationEmailClaimedAt: { $exists: false } },
+        { confirmationEmailClaimedAt: null },
+        { confirmationEmailClaimedAt: { $lt: staleBefore } },
+      ],
+    },
+    {
+      $set: {
+        confirmationEmailClaimedAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      },
+    },
+    { returnDocument: "after" }
+  );
+  return stripId(result);
+}
+
+export async function markConfirmationEmailResult(
+  orderId: string,
+  result: { sent: boolean; error?: string }
+): Promise<void> {
+  const col = await participants();
+  const now = new Date().toISOString();
+  if (result.sent) {
+    await col.updateOne(
+      { orderId },
+      {
+        $set: {
+          confirmationEmailSent: true,
+          confirmationEmailSentAt: now,
+          updatedAt: now,
+        },
+        $unset: {
+          confirmationEmailError: "",
+          confirmationEmailClaimedAt: "",
+        },
+      }
+    );
+    return;
+  }
+  await col.updateOne(
+    { orderId },
+    {
+      $set: {
+        confirmationEmailSent: false,
+        confirmationEmailError: result.error || "send failed",
+        updatedAt: now,
+      },
+      $unset: { confirmationEmailClaimedAt: "" },
+    }
+  );
+}
+
+/** Clear send flags so admin (or retry) can send confirmation again. */
+export async function clearConfirmationEmailFlags(
+  orderId: string
+): Promise<void> {
+  const col = await participants();
+  await col.updateOne(
+    { orderId },
+    {
+      $set: { updatedAt: new Date().toISOString() },
+      $unset: {
+        confirmationEmailSent: "",
+        confirmationEmailSentAt: "",
+        confirmationEmailClaimedAt: "",
+        confirmationEmailError: "",
+      },
+    }
+  );
 }
 
 export async function markPaymentFailed(options: {

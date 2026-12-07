@@ -3,6 +3,7 @@
  * PAYMENT CONFIG
  * ============================================================
  * Regular fee ₹129 · Early bird ₹99. Razorpay keys live in .env.
+ * Set PAYMENT_FORCE_AMOUNT_INR to 1 for test charges; null = live fees.
  */
 
 export const PAYMENT_CONFIG = {
@@ -19,6 +20,11 @@ export const PAYMENT_CONFIG = {
   TRANSACTION_NOTE: "Student Participation Fee",
   CURRENCY: "INR",
 } as const;
+
+/**
+ * Override charged amount for testing (Razorpay). `null` = live pricing.
+ */
+export const PAYMENT_FORCE_AMOUNT_INR: number | null = null;
 
 export const STORAGE_KEY = "student_participation_submissions";
 export const PAYMENT_SESSION_KEY = "student_participation_payment";

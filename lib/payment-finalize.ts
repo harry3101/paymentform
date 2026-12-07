@@ -1,4 +1,5 @@
 import {
+  ensurePaidParticipantId,
   ensureUniqueParticipantId,
   getPaymentByPaymentId,
   getPaymentByRazorpayOrderId,
@@ -38,6 +39,12 @@ export type FinalizeResult =
         | "PROVIDER_ERROR";
       message: string;
     };
+
+async function withParticipantId(order: PaymentOrder): Promise<PaymentOrder> {
+  if (order.status !== "paid") return order;
+  if (order.participantId) return order;
+  return (await ensurePaidParticipantId(order.orderId)) || order;
+}
 
 /**
  * Shared idempotent payment finalization for checkout verify + webhook.
@@ -102,8 +109,12 @@ export async function finalizePaidRegistration(
       orderId: input.orderId,
       paymentId: input.razorpayPaymentId,
     });
-    // Same registration only — no new participant / entitlement write
-    return { ok: true, order: byPayment, replay: true };
+    // Same registration only — backfill ID if a legacy paid row lacks one
+    return {
+      ok: true,
+      order: await withParticipantId(byPayment),
+      replay: true,
+    };
   }
 
   const existing = await getPaymentByRazorpayOrderId(input.razorpayOrderId);
@@ -125,7 +136,11 @@ export async function finalizePaidRegistration(
         orderId: existing.orderId,
         paymentId: input.razorpayPaymentId,
       });
-      return { ok: true, order: existing, replay: true };
+      return {
+        ok: true,
+        order: await withParticipantId(existing),
+        replay: true,
+      };
     }
     securityLog("alert", "ORDER_ALREADY_PAID_DIFFERENT_PAYMENT", {
       orderId: existing.orderId,
@@ -204,17 +219,29 @@ export async function finalizePaidRegistration(
       // Race: another request finalized first — HMAC already verified
       const again = await getPaymentByPaymentId(input.razorpayPaymentId);
       if (again && again.orderId === input.orderId) {
-        return { ok: true, order: again, replay: true };
+        return {
+          ok: true,
+          order: await withParticipantId(again),
+          replay: true,
+        };
       }
       return { ok: false, code: "NOT_FOUND", message: "Order not found" };
     }
-    return { ok: true, order: updated, replay: false };
+    return {
+      ok: true,
+      order: await withParticipantId(updated),
+      replay: false,
+    };
   } catch (err) {
     const code = (err as { code?: number })?.code;
     if (code === 11000) {
       const again = await getPaymentByPaymentId(input.razorpayPaymentId);
       if (again && again.orderId === input.orderId) {
-        return { ok: true, order: again, replay: true };
+        return {
+          ok: true,
+          order: await withParticipantId(again),
+          replay: true,
+        };
       }
       securityLog("alert", "UNIQUE_PAYMENT_RACE_CONFLICT", {
         paymentId: input.razorpayPaymentId,

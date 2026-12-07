@@ -131,6 +131,8 @@ export async function POST(request: Request) {
       });
     }
 
+    // Mail is sent from /api/submit (and webhook) with full SMTP budget —
+    // do not block checkout verify on GoDaddy/Vercel SMTP latency.
     return apiOk(
       {
         success: true,

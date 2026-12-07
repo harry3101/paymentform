@@ -3,7 +3,7 @@ import {
   listBanners,
 } from "./banner-store";
 import type { Banner } from "./banner-types";
-import { PAYMENT_CONFIG } from "./config";
+import { PAYMENT_CONFIG, PAYMENT_FORCE_AMOUNT_INR } from "./config";
 
 export type PriceQuote = {
   originalAmount: number;
@@ -45,6 +45,17 @@ export async function getBaseAmount(): Promise<{
   chargeAmount: number;
   isEarlyBird: boolean;
 }> {
+  if (
+    typeof PAYMENT_FORCE_AMOUNT_INR === "number" &&
+    PAYMENT_FORCE_AMOUNT_INR >= MIN_AMOUNT_INR
+  ) {
+    return {
+      originalAmount: PAYMENT_CONFIG.AMOUNT,
+      chargeAmount: PAYMENT_FORCE_AMOUNT_INR,
+      isEarlyBird: false,
+    };
+  }
+
   try {
     const active = await listBanners({ activeOnly: true });
     const early = active.find(

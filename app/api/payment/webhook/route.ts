@@ -4,6 +4,7 @@ import {
   markPaymentFailed,
 } from "@/lib/payment-store";
 import { verifyWebhookSignature } from "@/lib/razorpay";
+import { sendConfirmationForPaidOrder } from "@/lib/send-confirmation";
 import { apiError, apiOk, newRequestId } from "@/lib/security/errors";
 import { securityLog } from "@/lib/security/redact";
 import { getDb } from "@/lib/mongodb";
@@ -76,6 +77,20 @@ export async function POST(request: Request) {
             expectedAmountInr: reg.amount,
             expectedCurrency: reg.currency,
           });
+          if (result.ok) {
+            try {
+              await sendConfirmationForPaidOrder(result.order, {
+                requestId,
+                source: "webhook",
+              });
+            } catch (mailErr) {
+              securityLog("warn", "WEBHOOK_MAIL_THROW", {
+                requestId,
+                err:
+                  mailErr instanceof Error ? mailErr.message : "mail failed",
+              });
+            }
+          }
           securityLog("info", "WEBHOOK_CAPTURED", {
             requestId,
             ok: result.ok,

@@ -12,6 +12,9 @@ type Payment = {
   couponCode?: string | null;
   discountPercent?: number;
   submitted?: boolean;
+  confirmationEmailSent?: boolean;
+  confirmationEmailSentAt?: string | null;
+  confirmationEmailError?: string | null;
   student: {
     fullName: string;
     username?: string;
@@ -172,6 +175,7 @@ export default function OpsPage() {
   });
   const [emailSaving, setEmailSaving] = useState(false);
   const [emailUploading, setEmailUploading] = useState(false);
+  const [mailingOrderId, setMailingOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     const saved = localStorage.getItem(SECRET_KEY);
@@ -480,6 +484,71 @@ export default function OpsPage() {
       setError(
         err instanceof Error ? err.message : "Could not delete participant"
       );
+    }
+  }
+
+  async function sendConfirmationMail(p: Payment) {
+    if (p.status !== "paid") {
+      setError("Confirmation mail is only available for paid participants.");
+      return;
+    }
+    if (!p.student.email) {
+      setError("This participant has no email address.");
+      return;
+    }
+
+    const label = p.participantId || p.student.fullName || p.student.email;
+    const again = p.confirmationEmailSent ? " again" : "";
+    const ok = window.confirm(
+      `Send confirmation mail${again} to ${p.student.email}?\n\nParticipant: ${label}`
+    );
+    if (!ok) return;
+
+    setError(null);
+    setMailingOrderId(p.orderId);
+    try {
+      const res = await fetch(`/api/admin/payments/send-mail`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ orderId: p.orderId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        const failMsg =
+          data?.message || data?.error || "Could not send confirmation mail";
+        setPayments((prev) =>
+          prev.map((row) =>
+            row.orderId === p.orderId
+              ? {
+                  ...row,
+                  confirmationEmailSent: false,
+                  confirmationEmailError: failMsg,
+                }
+              : row
+          )
+        );
+        throw new Error(failMsg);
+      }
+      setPayments((prev) =>
+        prev.map((row) =>
+          row.orderId === p.orderId
+            ? {
+                ...row,
+                confirmationEmailSent: true,
+                confirmationEmailSentAt:
+                  data.confirmationEmailSentAt || new Date().toISOString(),
+                confirmationEmailError: null,
+                participantId: data.participantId || row.participantId,
+              }
+            : row
+        )
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not send confirmation mail"
+      );
+    } finally {
+      setMailingOrderId(null);
     }
   }
 
@@ -946,6 +1015,7 @@ export default function OpsPage() {
                   <th>Amount</th>
                   <th>Coupon</th>
                   <th>Status</th>
+                  <th>Mail</th>
                   <th>Payment ID</th>
                   <th>Paid at</th>
                   <th>Actions</th>
@@ -993,24 +1063,76 @@ export default function OpsPage() {
                       </span>
                     </td>
                     <td>
+                      {p.status !== "paid" ? (
+                        <span className="muted">—</span>
+                      ) : p.confirmationEmailSent === true ? (
+                        <>
+                          <span className="badge paid">Sent</span>
+                          {p.confirmationEmailSentAt ? (
+                            <div className="muted" style={{ fontSize: 11 }}>
+                              {new Date(
+                                p.confirmationEmailSentAt
+                              ).toLocaleString()}
+                            </div>
+                          ) : null}
+                        </>
+                      ) : p.confirmationEmailSent === false ||
+                        p.confirmationEmailError ? (
+                        <>
+                          <span className="badge failed">Not sent</span>
+                          {p.confirmationEmailError ? (
+                            <div className="muted" style={{ fontSize: 11 }}>
+                              {p.confirmationEmailError}
+                            </div>
+                          ) : null}
+                        </>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
                       <code>{p.paymentId || "—"}</code>
                     </td>
                     <td>{p.paidAt ? new Date(p.paidAt).toLocaleString() : "—"}</td>
                     <td>
-                      <button
-                        className="btn danger"
-                        type="button"
-                        style={{ padding: "6px 10px", fontSize: 12 }}
-                        onClick={() => removeParticipant(p)}
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 6,
+                          minWidth: 120,
+                        }}
                       >
-                        Delete
-                      </button>
+                        {p.status === "paid" ? (
+                          <button
+                            className="btn secondary"
+                            type="button"
+                            style={{ padding: "6px 10px", fontSize: 12 }}
+                            disabled={mailingOrderId === p.orderId || loading}
+                            onClick={() => sendConfirmationMail(p)}
+                          >
+                            {mailingOrderId === p.orderId
+                              ? "Sending…"
+                              : p.confirmationEmailSent
+                                ? "Resend mail"
+                                : "Send mail"}
+                          </button>
+                        ) : null}
+                        <button
+                          className="btn danger"
+                          type="button"
+                          style={{ padding: "6px 10px", fontSize: 12 }}
+                          onClick={() => removeParticipant(p)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
                 {!payments.length ? (
                   <tr>
-                    <td colSpan={9} className="muted">
+                    <td colSpan={10} className="muted">
                       No participants in MongoDB yet.
                     </td>
                   </tr>
