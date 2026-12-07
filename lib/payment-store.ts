@@ -476,7 +476,9 @@ export async function updateRegistrationPaid(options: {
   const result = await col.findOneAndUpdate(
     {
       orderId: options.orderId,
-      status: { $in: ["pending_payment", "created", "pending"] },
+      status: {
+        $in: ["pending_payment", "created", "pending", "failed", "expired"],
+      },
     },
     {
       $set: {

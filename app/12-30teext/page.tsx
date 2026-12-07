@@ -176,6 +176,27 @@ export default function OpsPage() {
   const [emailSaving, setEmailSaving] = useState(false);
   const [emailUploading, setEmailUploading] = useState(false);
   const [mailingOrderId, setMailingOrderId] = useState<string | null>(null);
+  const [actionOrderId, setActionOrderId] = useState<string | null>(null);
+
+  function statusLabel(status: string): string {
+    if (status === "pending_payment" || status === "created" || status === "pending") {
+      return "Pending";
+    }
+    if (status === "paid") return "Paid";
+    if (status === "failed") return "Failed";
+    if (status === "expired") return "Expired";
+    return status;
+  }
+
+  function isPendingLike(status: string): boolean {
+    return (
+      status === "pending_payment" ||
+      status === "created" ||
+      status === "pending" ||
+      status === "failed" ||
+      status === "expired"
+    );
+  }
 
   useEffect(() => {
     const saved = localStorage.getItem(SECRET_KEY);
@@ -487,9 +508,91 @@ export default function OpsPage() {
     }
   }
 
+  function patchPayment(orderId: string, patch: Partial<Payment>) {
+    setPayments((prev) =>
+      prev.map((row) => (row.orderId === orderId ? { ...row, ...patch } : row))
+    );
+  }
+
+  async function confirmPaid(p: Payment) {
+    const ok = window.confirm(
+      `Confirm payment for "${p.student.fullName || p.student.email}"?\n\nThis checks Razorpay and, if captured, marks them Paid and generates a participant ID.`
+    );
+    if (!ok) return;
+
+    setError(null);
+    setActionOrderId(p.orderId);
+    try {
+      const res = await fetch(`/api/admin/payments/confirm-paid`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ orderId: p.orderId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(
+          data?.message || data?.error || "Could not confirm payment"
+        );
+      }
+      if (data.payment) {
+        patchPayment(p.orderId, {
+          status: data.payment.status || "paid",
+          participantId: data.payment.participantId || data.participantId,
+          paymentId: data.payment.paymentId,
+          paidAt: data.payment.paidAt,
+        });
+      }
+      await loadPayments();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not confirm payment");
+    } finally {
+      setActionOrderId(null);
+    }
+  }
+
+  async function generateParticipantId(p: Payment) {
+    const ok = window.confirm(
+      `Generate participant ID for "${p.student.fullName || p.student.email}"?\n\nIf still pending, this will also try to confirm Razorpay payment first.`
+    );
+    if (!ok) return;
+
+    setError(null);
+    setActionOrderId(p.orderId);
+    try {
+      const res = await fetch(`/api/admin/payments/generate-id`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ orderId: p.orderId }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(
+          data?.message || data?.error || "Could not generate participant ID"
+        );
+      }
+      if (data.payment) {
+        patchPayment(p.orderId, {
+          status: data.payment.status || p.status,
+          participantId: data.payment.participantId || data.participantId,
+          paymentId: data.payment.paymentId ?? p.paymentId,
+          paidAt: data.payment.paidAt ?? p.paidAt,
+        });
+      } else if (data.participantId) {
+        patchPayment(p.orderId, { participantId: data.participantId });
+      }
+      await loadPayments();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not generate participant ID"
+      );
+    } finally {
+      setActionOrderId(null);
+    }
+  }
+
   async function sendConfirmationMail(p: Payment) {
     if (p.status !== "paid") {
-      setError("Confirmation mail is only available for paid participants.");
+      setError("Confirm paid first, then send confirmation mail.");
       return;
     }
     if (!p.student.email) {
@@ -516,33 +619,19 @@ export default function OpsPage() {
       if (!res.ok || !data?.ok) {
         const failMsg =
           data?.message || data?.error || "Could not send confirmation mail";
-        setPayments((prev) =>
-          prev.map((row) =>
-            row.orderId === p.orderId
-              ? {
-                  ...row,
-                  confirmationEmailSent: false,
-                  confirmationEmailError: failMsg,
-                }
-              : row
-          )
-        );
+        patchPayment(p.orderId, {
+          confirmationEmailSent: false,
+          confirmationEmailError: failMsg,
+        });
         throw new Error(failMsg);
       }
-      setPayments((prev) =>
-        prev.map((row) =>
-          row.orderId === p.orderId
-            ? {
-                ...row,
-                confirmationEmailSent: true,
-                confirmationEmailSentAt:
-                  data.confirmationEmailSentAt || new Date().toISOString(),
-                confirmationEmailError: null,
-                participantId: data.participantId || row.participantId,
-              }
-            : row
-        )
-      );
+      patchPayment(p.orderId, {
+        confirmationEmailSent: true,
+        confirmationEmailSentAt:
+          data.confirmationEmailSentAt || new Date().toISOString(),
+        confirmationEmailError: null,
+        participantId: data.participantId || p.participantId,
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not send confirmation mail"
@@ -1058,8 +1147,16 @@ export default function OpsPage() {
                       )}
                     </td>
                     <td>
-                      <span className={`badge ${p.status === "paid" ? "paid" : p.status === "failed" ? "failed" : "pending"}`}>
-                        {p.status}
+                      <span
+                        className={`badge ${
+                          p.status === "paid"
+                            ? "paid"
+                            : p.status === "failed" || p.status === "expired"
+                              ? "failed"
+                              : "pending"
+                        }`}
+                      >
+                        {statusLabel(p.status)}
                       </span>
                     </td>
                     <td>
@@ -1100,15 +1197,50 @@ export default function OpsPage() {
                           display: "flex",
                           flexDirection: "column",
                           gap: 6,
-                          minWidth: 120,
+                          minWidth: 132,
                         }}
                       >
+                        {isPendingLike(p.status) ? (
+                          <button
+                            className="btn"
+                            type="button"
+                            style={{ padding: "6px 10px", fontSize: 12 }}
+                            disabled={
+                              actionOrderId === p.orderId || loading
+                            }
+                            onClick={() => confirmPaid(p)}
+                          >
+                            {actionOrderId === p.orderId
+                              ? "Checking…"
+                              : "Confirm paid"}
+                          </button>
+                        ) : null}
+                        {(p.status === "paid" && !p.participantId) ||
+                        isPendingLike(p.status) ? (
+                          <button
+                            className="btn secondary"
+                            type="button"
+                            style={{ padding: "6px 10px", fontSize: 12 }}
+                            disabled={
+                              actionOrderId === p.orderId || loading
+                            }
+                            onClick={() => generateParticipantId(p)}
+                          >
+                            {actionOrderId === p.orderId
+                              ? "Working…"
+                              : "Generate ID"}
+                          </button>
+                        ) : null}
                         {p.status === "paid" ? (
                           <button
                             className="btn secondary"
                             type="button"
                             style={{ padding: "6px 10px", fontSize: 12 }}
-                            disabled={mailingOrderId === p.orderId || loading}
+                            disabled={
+                              mailingOrderId === p.orderId ||
+                              actionOrderId === p.orderId ||
+                              loading
+                            }
                             onClick={() => sendConfirmationMail(p)}
                           >
                             {mailingOrderId === p.orderId

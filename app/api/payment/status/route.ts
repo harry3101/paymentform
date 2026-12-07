@@ -60,7 +60,7 @@ export async function POST(request: Request) {
       return notFoundResponse() as unknown as Response;
     }
 
-    const local =
+    let local =
       (orderId ? await getPaymentByOrderId(orderId) : null) ||
       (razorpayOrderId
         ? await getPaymentByRazorpayOrderId(razorpayOrderId)

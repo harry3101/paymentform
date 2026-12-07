@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAuthorizedAdmin } from "@/lib/admin-auth";
+import { repairPendingCapturedPayments } from "@/lib/admin-payment-actions";
 import { publicPaymentView } from "@/lib/ownership";
 import {
   deleteParticipantByOrderId,
@@ -8,6 +9,9 @@ import {
   listPaymentOrders,
 } from "@/lib/payment-store";
 import { securityLog } from "@/lib/security/redact";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(request: Request) {
   if (!isAuthorizedAdmin(request)) {
@@ -27,6 +31,17 @@ export async function GET(request: Request) {
       | "failed"
       | "expired"
       | null;
+    const skipRepair = searchParams.get("repair") === "0";
+
+    // Auto-fix stuck pending rows where Razorpay already captured payment
+    let repaired = 0;
+    if (!skipRepair) {
+      try {
+        repaired = await repairPendingCapturedPayments(30);
+      } catch {
+        repaired = 0;
+      }
+    }
 
     let payments = await listPaymentOrders(
       status ? { status } : undefined
@@ -52,6 +67,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       payments: payments.map(publicPaymentView),
+      repaired,
       summary: {
         total: payments.length,
         paid: paidCount,
