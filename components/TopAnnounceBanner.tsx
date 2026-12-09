@@ -141,37 +141,89 @@ export default function TopAnnounceBanner() {
             ) : null}
           </div>
 
-          {/* Right column: TECHBOOZ logo + Instagram QR */}
-          <div className="mx-auto flex w-[180px] flex-col items-center gap-4 self-start sm:w-[200px] lg:mx-0 lg:w-full lg:justify-self-end lg:-mt-2">
-            <motion.div
-              className="partner-chip relative -mt-1 w-full sm:-mt-2 lg:-mt-4"
-              initial={reduceMotion ? false : { opacity: 0, y: -18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={
-                reduceMotion
-                  ? { duration: 0 }
-                  : { duration: 0.55, ease: [0.22, 1, 0.36, 1] }
-              }
-            >
-              <div
-                className={`partner-chip__float ${reduceMotion ? "" : "animate-float"}`}
-              >
-                <span className="partner-chip__accent" aria-hidden />
-                <span className="relative flex w-full flex-col items-center gap-1.5 rounded-xl border border-white/10 bg-white px-3 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.35)]">
-                  <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 sm:text-[11px]">
-                    In collaboration with
+          {/* Right column: partner logo cards + Instagram QR */}
+          <div className="mx-auto flex w-[270px] flex-col items-center gap-4 self-start sm:w-[310px] lg:mx-0 lg:w-full lg:justify-self-end lg:-mt-2">
+            <div className="w-full">
+              <p className="mb-2 text-center font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50 sm:text-[11px]">
+                In collaboration with
+              </p>
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                <motion.div
+                  className="partner-brand-card"
+                  initial={reduceMotion ? false : { opacity: 0, y: -14 }}
+                  animate={
+                    reduceMotion
+                      ? { opacity: 1, y: 0 }
+                      : { opacity: 1, y: [0, -4, 0] }
+                  }
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : {
+                          opacity: { duration: 0.45 },
+                          y: {
+                            duration: 3.2,
+                            repeat: Infinity,
+                            ease: "easeInOut",
+                          },
+                        }
+                  }
+                >
+                  <span className="partner-brand-card__glow partner-brand-card__glow--cyan" aria-hidden />
+                  <span className="relative flex flex-col items-center gap-1.5">
+                    <Image
+                      src="/crypticnode-logo.jpg"
+                      alt="CrypticNode Learning Community"
+                      width={96}
+                      height={96}
+                      className="h-[68px] w-[68px] rounded-full object-cover object-center sm:h-[76px] sm:w-[76px]"
+                      priority
+                    />
+                    <span className="text-center text-[11px] font-bold leading-tight tracking-wide text-black sm:text-xs">
+                      CrypticNode
+                    </span>
                   </span>
-                  <Image
-                    src="/techbooz-logo.png"
-                    alt="TECHBOOZ"
-                    width={280}
-                    height={72}
-                    className="h-auto w-full max-w-[180px] object-contain object-center"
-                    priority
-                  />
-                </span>
+                </motion.div>
+
+                <motion.div
+                  className="partner-brand-card"
+                  initial={reduceMotion ? false : { opacity: 0, y: -14 }}
+                  animate={
+                    reduceMotion
+                      ? { opacity: 1, y: 0 }
+                      : { opacity: 1, y: [0, -4, 0] }
+                  }
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : {
+                          opacity: { duration: 0.45, delay: 0.08 },
+                          y: {
+                            duration: 3.5,
+                            repeat: Infinity,
+                            ease: "easeInOut",
+                            delay: 0.35,
+                          },
+                        }
+                  }
+                >
+                  <span className="partner-brand-card__glow partner-brand-card__glow--magenta" aria-hidden />
+                  <span className="relative flex flex-col items-center gap-1.5">
+                    <Image
+                      src="/techbooz-logo.png"
+                      alt="TECHBOOZ"
+                      width={180}
+                      height={48}
+                      className="h-auto w-full max-w-[120px] object-contain object-center sm:max-w-[132px]"
+                      priority
+                    />
+                    <span className="text-center text-[11px] font-bold leading-tight tracking-wide text-black sm:text-xs">
+                      TECHBOOZ
+                    </span>
+                  </span>
+                </motion.div>
               </div>
-            </motion.div>
+            </div>
 
             <motion.a
               href={INSTAGRAM_URL}
