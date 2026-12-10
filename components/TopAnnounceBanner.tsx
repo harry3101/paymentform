@@ -10,9 +10,42 @@ import type { PublicBanner } from "@/lib/banner-types";
 
 const INSTAGRAM_URL = "https://www.instagram.com/curious_rabit/";
 
+const PARTNERS = [
+  {
+    name: "CrypticNode",
+    alt: "CrypticNode Learning Community",
+    src: "/crypticnode-logo.jpg",
+    glow: "partner-brand-card__glow--cyan",
+    imageClass:
+      "h-[58px] w-[58px] rounded-full object-cover object-center sm:h-[64px] sm:w-[64px]",
+    width: 96,
+    height: 96,
+  },
+  {
+    name: "SNIST",
+    alt: "SNIST Cyber Security Club",
+    src: "/snist-logo.jpg",
+    glow: "partner-brand-card__glow--blue",
+    imageClass:
+      "h-[58px] w-[58px] rounded-full object-cover object-center sm:h-[64px] sm:w-[64px]",
+    width: 96,
+    height: 96,
+  },
+  {
+    name: "TECHBOOZ",
+    alt: "TECHBOOZ",
+    src: "/techbooz-logo.png",
+    glow: "partner-brand-card__glow--magenta",
+    imageClass:
+      "h-auto w-full max-w-[92px] object-contain object-center sm:max-w-[100px]",
+    width: 180,
+    height: 48,
+  },
+] as const;
+
 /**
  * Full-bleed announce banner — early-bird fee, countdown,
- * TECHBOOZ logo + Instagram QR on the right.
+ * partner logos + Instagram QR on the right.
  */
 export default function TopAnnounceBanner() {
   const [banner, setBanner] = useState<PublicBanner | null>(null);
@@ -142,86 +175,84 @@ export default function TopAnnounceBanner() {
           </div>
 
           {/* Right column: partner logo cards + Instagram QR */}
-          <div className="mx-auto flex w-[270px] flex-col items-center gap-4 self-start sm:w-[310px] lg:mx-0 lg:w-full lg:justify-self-end lg:-mt-2">
-            <div className="w-full">
+          <div className="mx-auto flex w-[300px] flex-col items-center gap-4 self-start sm:w-[340px] lg:mx-0 lg:w-full lg:justify-self-end lg:-mt-2">
+            <div className="w-full" style={{ perspective: 900 }}>
               <p className="mb-2 text-center font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50 sm:text-[11px]">
                 In collaboration with
               </p>
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                <motion.div
-                  className="partner-brand-card"
-                  initial={reduceMotion ? false : { opacity: 0, y: -14 }}
-                  animate={
-                    reduceMotion
-                      ? { opacity: 1, y: 0 }
-                      : { opacity: 1, y: [0, -4, 0] }
-                  }
-                  transition={
-                    reduceMotion
-                      ? { duration: 0 }
-                      : {
-                          opacity: { duration: 0.45 },
-                          y: {
-                            duration: 3.2,
-                            repeat: Infinity,
-                            ease: "easeInOut",
-                          },
-                        }
-                  }
-                >
-                  <span className="partner-brand-card__glow partner-brand-card__glow--cyan" aria-hidden />
-                  <span className="relative flex flex-col items-center gap-1.5">
-                    <Image
-                      src="/crypticnode-logo.jpg"
-                      alt="CrypticNode Learning Community"
-                      width={96}
-                      height={96}
-                      className="h-[68px] w-[68px] rounded-full object-cover object-center sm:h-[76px] sm:w-[76px]"
-                      priority
+              <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                {PARTNERS.map((partner, index) => (
+                  <motion.div
+                    key={partner.name}
+                    className="partner-brand-card partner-brand-card--3d"
+                    initial={
+                      reduceMotion
+                        ? false
+                        : { opacity: 0, y: -16, rotateY: -18, scale: 0.92 }
+                    }
+                    animate={
+                      reduceMotion
+                        ? { opacity: 1, y: 0, rotateY: 0, scale: 1 }
+                        : {
+                            opacity: 1,
+                            y: [0, -5, 0],
+                            rotateY: [-8, 8, -8],
+                            rotateX: [4, -2, 4],
+                            scale: [1, 1.03, 1],
+                          }
+                    }
+                    transition={
+                      reduceMotion
+                        ? { duration: 0 }
+                        : {
+                            opacity: { duration: 0.5, delay: index * 0.08 },
+                            y: {
+                              duration: 3.2 + index * 0.25,
+                              repeat: Infinity,
+                              ease: "easeInOut",
+                              delay: index * 0.2,
+                            },
+                            rotateY: {
+                              duration: 4.2 + index * 0.3,
+                              repeat: Infinity,
+                              ease: "easeInOut",
+                              delay: index * 0.15,
+                            },
+                            rotateX: {
+                              duration: 3.6 + index * 0.2,
+                              repeat: Infinity,
+                              ease: "easeInOut",
+                              delay: index * 0.1,
+                            },
+                            scale: {
+                              duration: 3.8,
+                              repeat: Infinity,
+                              ease: "easeInOut",
+                              delay: index * 0.18,
+                            },
+                          }
+                    }
+                    style={{ transformStyle: "preserve-3d" }}
+                  >
+                    <span
+                      className={`partner-brand-card__glow ${partner.glow}`}
+                      aria-hidden
                     />
-                    <span className="text-center text-[11px] font-bold leading-tight tracking-wide text-black sm:text-xs">
-                      CrypticNode
+                    <span className="relative z-[1] flex flex-col items-center gap-1.5">
+                      <Image
+                        src={partner.src}
+                        alt={partner.alt}
+                        width={partner.width}
+                        height={partner.height}
+                        className={partner.imageClass}
+                        priority
+                      />
+                      <span className="text-center text-[10px] font-bold leading-tight tracking-wide text-black sm:text-[11px]">
+                        {partner.name}
+                      </span>
                     </span>
-                  </span>
-                </motion.div>
-
-                <motion.div
-                  className="partner-brand-card"
-                  initial={reduceMotion ? false : { opacity: 0, y: -14 }}
-                  animate={
-                    reduceMotion
-                      ? { opacity: 1, y: 0 }
-                      : { opacity: 1, y: [0, -4, 0] }
-                  }
-                  transition={
-                    reduceMotion
-                      ? { duration: 0 }
-                      : {
-                          opacity: { duration: 0.45, delay: 0.08 },
-                          y: {
-                            duration: 3.5,
-                            repeat: Infinity,
-                            ease: "easeInOut",
-                            delay: 0.35,
-                          },
-                        }
-                  }
-                >
-                  <span className="partner-brand-card__glow partner-brand-card__glow--magenta" aria-hidden />
-                  <span className="relative flex flex-col items-center gap-1.5">
-                    <Image
-                      src="/techbooz-logo.png"
-                      alt="TECHBOOZ"
-                      width={180}
-                      height={48}
-                      className="h-auto w-full max-w-[120px] object-contain object-center sm:max-w-[132px]"
-                      priority
-                    />
-                    <span className="text-center text-[11px] font-bold leading-tight tracking-wide text-black sm:text-xs">
-                      TECHBOOZ
-                    </span>
-                  </span>
-                </motion.div>
+                  </motion.div>
+                ))}
               </div>
             </div>
 

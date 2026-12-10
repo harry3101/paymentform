@@ -84,13 +84,13 @@ export default function HomePage() {
         {/* Partner benefits — directly below prize pool */}
         <div id="techbooz-partnership" className="mt-14">
           <p className="font-mono text-base font-bold uppercase tracking-[0.18em] text-white/55 sm:text-lg">
-            In collaboration with CrypticNode &amp; TECHBOOZ
+            In collaboration with CrypticNode, SNIST &amp; TECHBOOZ
           </p>
           <div className="mt-6 grid gap-5 sm:grid-cols-3">
             {[
               {
                 title: "Partner collaboration",
-                body: "CrypticNode and TECHBOOZ collaborate with Curious Rabit on SOC Arena to support student cybersecurity talent.",
+                body: "CrypticNode, SNIST, and TECHBOOZ collaborate with Curious Rabit on SOC Arena to support student cybersecurity talent.",
               },
               {
                 title: "Partner discounts",
