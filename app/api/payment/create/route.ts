@@ -249,7 +249,7 @@ export async function POST(request: Request) {
         currency: rzpOrder.currency,
         originalAmount: quote.originalAmount,
         discountPercent: quote.discountPercent,
-        couponCode: quote.couponCode,
+        couponApplied: Boolean(quote.couponCode),
         key_id:
           process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID,
         student: {

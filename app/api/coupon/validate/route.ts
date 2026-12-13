@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { quoteAmount } from "@/lib/pricing";
+import { clientIp, rateLimit } from "@/lib/security/rate-limit";
 
 /**
  * POST /api/coupon/validate
@@ -7,6 +8,19 @@ import { quoteAmount } from "@/lib/pricing";
  * Resolves discount from active admin banners (server-side only).
  */
 export async function POST(request: Request) {
+  const ip = clientIp(request);
+  const rl = rateLimit({
+    key: `coupon:ip:${ip}`,
+    limit: 8,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many attempts. Try again later." },
+      { status: 429 }
+    );
+  }
+
   try {
     const body = await request.json().catch(() => ({}));
     const code = String(body.code ?? body.couponCode ?? "").trim();
@@ -21,7 +35,7 @@ export async function POST(request: Request) {
       const quote = await quoteAmount(code);
       return NextResponse.json({
         ok: true,
-        couponCode: quote.couponCode,
+        applied: true,
         discountPercent: quote.discountPercent,
         originalAmount: quote.originalAmount,
         discountedAmount: quote.discountedAmount,

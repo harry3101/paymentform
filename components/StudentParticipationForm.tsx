@@ -192,11 +192,10 @@ export default function StudentParticipationForm() {
         setCouponError(data.error || "Invalid coupon");
         return;
       }
-      setAppliedCoupon(data.couponCode);
+      setAppliedCoupon(code.toUpperCase());
       setDiscountPercent(data.discountPercent);
       setPayableAmount(data.discountedAmount);
       setCouponMessage(data.message || "Coupon applied");
-      setCouponInput(data.couponCode);
     } catch {
       setCouponError("Could not validate coupon. Try again.");
     } finally {
@@ -369,7 +368,7 @@ export default function StudentParticipationForm() {
       if (typeof data.discountPercent === "number") {
         setDiscountPercent(data.discountPercent);
       }
-      if (data.couponCode) setAppliedCoupon(data.couponCode);
+      if (data.couponApplied && appliedCoupon) setAppliedCoupon(appliedCoupon);
 
       const pendingRef = data.pendingRef || data.orderId;
       const pendingToken = data.pendingToken || data.accessToken;

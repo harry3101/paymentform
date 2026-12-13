@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
-import { listBanners, toPublicBanner } from "@/lib/banner-store";
+import { listBanners, toPublicBannerList } from "@/lib/banner-store";
 
-/** Public — active banners for landing + registration (no coupon secrets). */
+/** Public — active display banners only. Coupon codes and campaign titles stay private. */
 export async function GET() {
   const banners = await listBanners({ activeOnly: true });
-  return NextResponse.json({
-    ok: true,
-    banners: banners.map(toPublicBanner),
-  });
+  return NextResponse.json(
+    {
+      ok: true,
+      banners: toPublicBannerList(banners),
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store",
+      },
+    }
+  );
 }

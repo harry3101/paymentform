@@ -33,12 +33,69 @@ function normalizeBanner(raw: Partial<Banner> & { id: string }): Banner {
   };
 }
 
-export function toPublicBanner(banner: Banner): PublicBanner {
+function normalizeCouponToken(value: string): string {
+  return value.trim().toUpperCase().replace(/[\s_-]+/g, "");
+}
+
+function redactCouponText(text: string, codes: string[]): string {
+  let out = String(text || "");
+  for (const code of codes) {
+    const raw = code.trim();
+    if (raw.length < 3) continue;
+    const escaped = raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(escaped, "gi"), "");
+    const compact = normalizeCouponToken(raw);
+    if (compact.length >= 3 && compact !== raw.toUpperCase()) {
+      const loose = compact
+        .split("")
+        .map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+        .join("[\\s_-]*");
+      out = out.replace(new RegExp(loose, "gi"), "");
+    }
+  }
+  return out.replace(/\s{2,}/g, " ").trim();
+}
+
+/** Coupon campaign records are not marketing banners and must stay private. */
+export function isCouponCampaignBanner(banner: Banner): boolean {
+  if (!banner.couponCode || banner.discountPercent <= 0) return false;
+  const code = normalizeCouponToken(banner.couponCode);
+  const title = normalizeCouponToken(banner.title || "");
+  if (title && code && (title === code || title.includes(code) || code.includes(title))) {
+    return true;
+  }
+  const hasDisplayCopy = Boolean(
+    banner.uiHeadline?.trim() ||
+      banner.uiBody?.trim() ||
+      banner.subtitle?.trim() ||
+      banner.buttonText?.trim()
+  );
+  return !hasDisplayCopy;
+}
+
+export function toPublicBanner(
+  banner: Banner,
+  allCouponCodes: string[] = banner.couponCode ? [banner.couponCode] : []
+): PublicBanner {
   const { couponCode: _c, discountPercent: _d, ...rest } = banner;
+  const codes = allCouponCodes.filter(Boolean);
   return {
     ...rest,
+    title: redactCouponText(rest.title, codes),
+    subtitle: redactCouponText(rest.subtitle, codes),
+    badgeText: redactCouponText(rest.badgeText, codes),
+    buttonText: redactCouponText(rest.buttonText, codes),
+    uiHeadline: redactCouponText(rest.uiHeadline, codes),
+    uiBody: redactCouponText(rest.uiBody, codes),
     hasCoupon: Boolean(banner.couponCode && banner.discountPercent > 0),
   };
+}
+
+export function toPublicBannerList(banners: Banner[]): PublicBanner[] {
+  const codes = banners.map((b) => b.couponCode).filter(Boolean);
+  return banners
+    .filter((b) => !isCouponCampaignBanner(b))
+    .map((b) => toPublicBanner(b, codes));
 }
 
 async function collection(): Promise<Collection<BannerDoc>> {
