@@ -10,7 +10,8 @@ type Props = {
 };
 
 /**
- * ₹129 struck through → ₹99, with small “early birds only” note.
+ * Regular fee struck through → early-bird fee, with small “early birds only” note.
+ * Falls back to the plain regular fee when there is no early-bird discount.
  */
 export default function EarlyBirdFeeLabel({
   size = "md",
@@ -19,8 +20,10 @@ export default function EarlyBirdFeeLabel({
 }: Props) {
   const regular = formatAmountINR(PAYMENT_CONFIG.AMOUNT);
   const early = formatAmountINR(PAYMENT_CONFIG.EARLY_BIRD_AMOUNT);
+  const hasEarlyDiscount =
+    PAYMENT_CONFIG.EARLY_BIRD_AMOUNT < PAYMENT_CONFIG.AMOUNT;
 
-  if (!showEarlyBird) {
+  if (!showEarlyBird || !hasEarlyDiscount) {
     return (
       <span className={className}>
         <span

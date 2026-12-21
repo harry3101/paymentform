@@ -34,11 +34,14 @@ export async function getActiveEarlyBirdBanner(): Promise<Banner | null> {
   }
 }
 
+const EARLY_BIRD_DISCOUNTED =
+  PAYMENT_CONFIG.EARLY_BIRD_AMOUNT < PAYMENT_CONFIG.AMOUNT;
+
 /**
  * Base charge before coupon:
- * - open early_bird banner → ₹99
- * - open after_early_bird (and no early) → ₹129
- * - otherwise default → ₹99 (launch / early-bird window)
+ * - open early_bird banner → EARLY_BIRD_AMOUNT
+ * - open after_early_bird (and no early) → AMOUNT
+ * - otherwise default → EARLY_BIRD_AMOUNT
  */
 export async function getBaseAmount(): Promise<{
   originalAmount: number;
@@ -65,7 +68,7 @@ export async function getBaseAmount(): Promise<{
       return {
         originalAmount: PAYMENT_CONFIG.AMOUNT,
         chargeAmount: PAYMENT_CONFIG.EARLY_BIRD_AMOUNT,
-        isEarlyBird: true,
+        isEarlyBird: EARLY_BIRD_DISCOUNTED,
       };
     }
 
@@ -86,7 +89,7 @@ export async function getBaseAmount(): Promise<{
   return {
     originalAmount: PAYMENT_CONFIG.AMOUNT,
     chargeAmount: PAYMENT_CONFIG.EARLY_BIRD_AMOUNT,
-    isEarlyBird: true,
+    isEarlyBird: EARLY_BIRD_DISCOUNTED,
   };
 }
 

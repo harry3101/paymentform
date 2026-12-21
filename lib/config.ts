@@ -2,7 +2,8 @@
  * ============================================================
  * PAYMENT CONFIG
  * ============================================================
- * Regular fee ₹129 · Early bird ₹99. Razorpay keys live in .env.
+ * Regular fee ₹129. Early bird is disabled while it equals the regular fee.
+ * Razorpay keys live in .env.
  * Set PAYMENT_FORCE_AMOUNT_INR to 1 for test charges; null = live fees.
  */
 
@@ -14,7 +15,7 @@ export const PAYMENT_CONFIG = {
   AMOUNT: 129,
 
   /** Early bird fee while an active early_bird banner is open (INR) */
-  EARLY_BIRD_AMOUNT: 99,
+  EARLY_BIRD_AMOUNT: 129,
 
   PAYEE_NAME: "Student Participation",
   TRANSACTION_NOTE: "Student Participation Fee",
