@@ -1,11 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
 import Countdown3D from "@/components/Countdown3D";
-import EarlyBirdFeeLabel from "@/components/EarlyBirdFeeLabel";
 import type { PublicBanner } from "@/lib/banner-types";
 
 const INSTAGRAM_URL = "https://www.instagram.com/curious_rabit/";
@@ -44,7 +42,7 @@ const PARTNERS = [
 ] as const;
 
 /**
- * Full-bleed announce banner — early-bird fee, countdown,
+ * Full-bleed announce banner — countdown,
  * partner logos + Instagram QR on the right.
  */
 export default function TopAnnounceBanner() {
@@ -73,9 +71,7 @@ export default function TopAnnounceBanner() {
     banner?.uiBody?.trim() ||
     banner?.subtitle ||
     "Organised for student cybersecurity talent";
-  const cta = banner?.buttonText?.trim() || "Registration";
   const accent = banner?.backgroundColor || "#6a1b9a";
-  const textColor = banner?.textColor || "#ffffff";
 
   return (
     <section className="banner-blend relative z-20 w-full">
@@ -136,13 +132,6 @@ export default function TopAnnounceBanner() {
               </p>
             ) : null}
 
-            <div className="mt-5">
-              <p className="mb-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-white/40">
-                Registration fee
-              </p>
-              <EarlyBirdFeeLabel size="lg" />
-            </div>
-
             {banner?.closesAt ? (
               <Countdown3D closesAt={banner.closesAt} />
             ) : (
@@ -151,14 +140,13 @@ export default function TopAnnounceBanner() {
               </p>
             )}
 
-            <div className="mt-8 flex w-full max-w-md flex-col gap-3 sm:max-w-none sm:flex-row sm:justify-center lg:justify-start">
-              <Link
-                href="/register"
-                className="inline-flex flex-1 items-center justify-center rounded-full px-8 py-3.5 text-base font-bold transition hover:brightness-110 sm:flex-none"
-                style={{ backgroundColor: accent, color: textColor }}
+            <div className="mt-8 flex w-full max-w-md flex-col gap-3 sm:max-w-none sm:flex-row sm:items-center sm:justify-center lg:justify-start">
+              <p
+                className="inline-flex flex-1 items-center justify-center rounded-full border border-white/15 bg-white/5 px-8 py-3.5 text-base font-bold text-white/80 sm:flex-none"
+                role="status"
               >
-                {cta}
-              </Link>
+                Registration is closed now
+              </p>
               <a
                 href="#prizes"
                 className="inline-flex flex-1 items-center justify-center rounded-full border border-emerald-400/40 bg-[#0d2a1c]/80 px-8 py-3.5 text-base font-bold text-white transition hover:bg-[#123525] sm:flex-none"
@@ -166,12 +154,6 @@ export default function TopAnnounceBanner() {
                 Prize Pool
               </a>
             </div>
-
-            {banner?.hasCoupon ? (
-              <p className="mt-4 font-mono text-[11px] text-white/40">
-                Coupon available on the registration page
-              </p>
-            ) : null}
           </div>
 
           {/* Right column: partner logo cards + Instagram QR */}

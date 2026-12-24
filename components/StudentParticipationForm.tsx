@@ -85,9 +85,7 @@ export default function StudentParticipationForm() {
   const [payableAmount, setPayableAmount] = useState(
     PAYMENT_CONFIG.EARLY_BIRD_AMOUNT
   );
-  const [isEarlyBird, setIsEarlyBird] = useState<boolean>(
-    PAYMENT_CONFIG.EARLY_BIRD_AMOUNT < PAYMENT_CONFIG.AMOUNT
-  );
+  const [isEarlyBird, setIsEarlyBird] = useState(true);
   const [couponBusy, setCouponBusy] = useState(false);
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);

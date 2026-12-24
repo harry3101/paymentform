@@ -1,4 +1,4 @@
-import { PAYMENT_CONFIG } from "@/lib/config";
+import { PAYMENT_CONFIG, REGISTRATION_OPEN } from "@/lib/config";
 import { createOrderAccessToken } from "@/lib/order-access";
 import {
   ALLOW_MULTIPLE_REGISTRATIONS_PER_EMAIL,
@@ -38,6 +38,12 @@ export async function POST(request: Request) {
 
   if (request.headers.get("content-type")?.includes("application/json") !== true) {
     return apiError(415, "INVALID_REQUEST", "Unsupported content type", {
+      requestId,
+    });
+  }
+
+  if (!REGISTRATION_OPEN) {
+    return apiError(403, "UNAUTHORIZED", "Registration is closed now", {
       requestId,
     });
   }

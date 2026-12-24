@@ -18,15 +18,11 @@ const faqs = [
   },
   {
     q: "Who can register?",
-    a: "Students interested in cybersecurity careers and hands-on SOC skills can register through the Registration page and complete the participation fee payment.",
+    a: "Registration is closed now. New student registrations are no longer being accepted.",
   },
   {
     q: "What are the prizes?",
     a: "1st Prize: ₹1,290 · 2nd Prize: ₹774 · 3rd Prize: ₹464. Evaluation is based on technical skills, investigation approach, and problem-solving.",
-  },
-  {
-    q: "How do I pay the participation fee?",
-    a: "Click Registration, fill the student form, and pay securely via Razorpay (UPI / cards / wallets). Submit unlocks only after payment confirmation.",
   },
 ];
 

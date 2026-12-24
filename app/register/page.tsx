@@ -1,8 +1,4 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import EarlyBirdFeeLabel from "@/components/EarlyBirdFeeLabel";
-import PromoBanners from "@/components/PromoBanners";
-import StudentParticipationForm from "@/components/StudentParticipationForm";
 
 export default function RegisterPage() {
   return (
@@ -30,46 +26,23 @@ export default function RegisterPage() {
           </Link>
         </nav>
 
-        <header className="mb-7 text-center">
-          <p className="section-kicker mb-3">// REGISTRATION</p>
-          <h1 className="font-display text-3xl font-black tracking-tight text-white sm:text-4xl">
-            <span className="text-mist-400">[ </span>
-            Student Participation
-            <span className="text-mist-400"> ]</span>
-          </h1>
-          <p className="mx-auto mt-3 max-w-md text-pretty text-[15px] leading-relaxed text-white/55">
-            Fill in your details, pay the participation fee, then submit your
-            registration.
+        <section className="rounded-2xl border border-white/10 bg-[#0c0812]/92 px-6 py-12 text-center">
+          <p className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">
+            SOC Arena
           </p>
-          <div className="mt-4">
-            <EarlyBirdFeeLabel size="md" />
-          </div>
-        </header>
-
-        <PromoBanners />
-
-        <Suspense
-          fallback={
-            <div className="rounded-2xl border border-white/10 bg-[#0c0812]/92 px-5 py-10 text-center text-sm text-white/50">
-              Loading form…
-            </div>
-          }
-        >
-          <StudentParticipationForm />
-        </Suspense>
-
-        <p className="mt-10 text-center font-mono text-[11px] text-white/30">
-          // payments via Razorpay · SOC Arena
-        </p>
-        <p className="mt-3 flex justify-center gap-3 text-center font-mono text-[11px]">
-          <Link href="/privacy" className="text-white/40 hover:text-white/70">
-            Privacy
+          <h1 className="mt-3 font-display text-3xl font-black tracking-tight text-white sm:text-4xl">
+            Registration is closed now
+          </h1>
+          <p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-white/55">
+            New registrations are no longer being accepted.
+          </p>
+          <Link
+            href="/"
+            className="mt-8 inline-flex items-center justify-center rounded-full border border-white/15 bg-white/5 px-8 py-3.5 text-base font-bold text-white transition hover:bg-white/10"
+          >
+            Back to home
           </Link>
-          <span className="text-white/20">·</span>
-          <Link href="/cookies" className="text-white/40 hover:text-white/70">
-            Cookies
-          </Link>
-        </p>
+        </section>
       </div>
     </main>
   );
