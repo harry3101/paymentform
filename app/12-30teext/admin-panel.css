@@ -173,3 +173,78 @@
   color: white;
   border-color: var(--ops-ink);
 }
+
+.ops-shell .hold-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  border: 1px solid #f0cf85;
+  background: #fff8e6;
+  color: #7a4f01;
+}
+
+.ops-shell .hold-banner.live {
+  border-color: #9be2c4;
+  background: #ebfbf4;
+  color: #0b5d44;
+}
+
+.ops-shell .hold-banner strong {
+  display: block;
+  font-size: 14px;
+}
+
+.ops-shell .hold-banner span {
+  font-size: 13px;
+}
+
+.ops-shell .stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.ops-shell .stat-pill {
+  border: 1px solid var(--ops-line);
+  background: #f8fbfa;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.ops-shell .stat-pill strong {
+  margin-left: 4px;
+}
+
+.ops-shell .notice {
+  color: #0f766e;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ops-shell .inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ops-shell .btn.sm {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.ops-shell .search-input {
+  border: 1px solid var(--ops-line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: #fff;
+  color: var(--ops-ink);
+  min-width: 210px;
+}

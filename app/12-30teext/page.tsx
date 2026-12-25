@@ -1,6 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import CertificationSection from "@/components/admin/CertificationSection";
+import PasswordLaunchSection from "@/components/admin/PasswordLaunchSection";
 
 type Payment = {
   participantId?: string;
@@ -138,9 +140,9 @@ function formPayload(form: BannerFormState) {
 export default function OpsPage() {
   const [secret, setSecret] = useState("");
   const [authed, setAuthed] = useState(false);
-  const [tab, setTab] = useState<"payments" | "banners" | "legal" | "email">(
-    "payments"
-  );
+  const [tab, setTab] = useState<
+    "payments" | "banners" | "legal" | "email" | "certification" | "password_launch"
+  >("payments");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -409,7 +411,7 @@ export default function OpsPage() {
     if (tab === "payments") void loadPayments();
     else if (tab === "banners") void loadBanners();
     else if (tab === "legal") void loadLegal(legalKey);
-    else void loadEmailTemplate();
+    else if (tab === "email") void loadEmailTemplate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed, tab, statusFilter, legalKey]);
 
@@ -676,7 +678,9 @@ export default function OpsPage() {
       <div className="row" style={{ justifyContent: "space-between", marginBottom: 18 }}>
         <div>
           <h1>Console</h1>
-          <p className="muted">Payments · Banners · Email · Privacy &amp; Cookies</p>
+          <p className="muted">
+            Payments · Banners · Email · Certification · Password Launch · Privacy &amp; Cookies
+          </p>
         </div>
         <div className="row">
           <button
@@ -716,6 +720,20 @@ export default function OpsPage() {
         </button>
         <button
           type="button"
+          className={tab === "certification" ? "active" : ""}
+          onClick={() => setTab("certification")}
+        >
+          Certification
+        </button>
+        <button
+          type="button"
+          className={tab === "password_launch" ? "active" : ""}
+          onClick={() => setTab("password_launch")}
+        >
+          Password launch
+        </button>
+        <button
+          type="button"
           className={tab === "legal" ? "active" : ""}
           onClick={() => setTab("legal")}
         >
@@ -725,7 +743,11 @@ export default function OpsPage() {
 
       {error ? <p className="error">{error}</p> : null}
 
-      {tab === "email" ? (
+      {tab === "certification" ? (
+        <CertificationSection secret={secret} />
+      ) : tab === "password_launch" ? (
+        <PasswordLaunchSection secret={secret} />
+      ) : tab === "email" ? (
         <section className="card">
           <div className="row" style={{ justifyContent: "space-between", marginBottom: 12 }}>
             <div>

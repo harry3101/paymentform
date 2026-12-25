@@ -249,7 +249,7 @@ async function withTimeout<T>(
   }
 }
 
-async function sendViaSmtp(options: {
+export async function sendViaSmtp(options: {
   from: string;
   to: string;
   replyTo?: string;

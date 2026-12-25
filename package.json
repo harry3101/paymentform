@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "report:duplicates": "node scripts/report-duplicate-participants.mjs",
-    "migrate:indexes": "node scripts/ensure-payment-indexes.mjs"
+    "migrate:indexes": "node scripts/ensure-payment-indexes.mjs",
+    "certificates:generate": "node scripts/generate-certificates.mjs"
   },
   "dependencies": {
     "framer-motion": "^11.18.2",
