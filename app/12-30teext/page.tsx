@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import CertificationSection from "@/components/admin/CertificationSection";
 import PasswordLaunchSection from "@/components/admin/PasswordLaunchSection";
+import WorkshopMeetingSection from "@/components/admin/WorkshopMeetingSection";
 
 type Payment = {
   participantId?: string;
@@ -141,7 +142,13 @@ export default function OpsPage() {
   const [secret, setSecret] = useState("");
   const [authed, setAuthed] = useState(false);
   const [tab, setTab] = useState<
-    "payments" | "banners" | "legal" | "email" | "certification" | "password_launch"
+    | "payments"
+    | "banners"
+    | "legal"
+    | "email"
+    | "workshop"
+    | "certification"
+    | "password_launch"
   >("payments");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -679,7 +686,7 @@ export default function OpsPage() {
         <div>
           <h1>Console</h1>
           <p className="muted">
-            Payments · Banners · Email · Certification · Password Launch · Privacy &amp; Cookies
+            Payments · Banners · Email · Workshop Meeting · Certification · Password Launch · Privacy &amp; Cookies
           </p>
         </div>
         <div className="row">
@@ -720,6 +727,13 @@ export default function OpsPage() {
         </button>
         <button
           type="button"
+          className={tab === "workshop" ? "active" : ""}
+          onClick={() => setTab("workshop")}
+        >
+          Workshop meeting
+        </button>
+        <button
+          type="button"
           className={tab === "certification" ? "active" : ""}
           onClick={() => setTab("certification")}
         >
@@ -743,7 +757,9 @@ export default function OpsPage() {
 
       {error ? <p className="error">{error}</p> : null}
 
-      {tab === "certification" ? (
+      {tab === "workshop" ? (
+        <WorkshopMeetingSection secret={secret} />
+      ) : tab === "certification" ? (
         <CertificationSection secret={secret} />
       ) : tab === "password_launch" ? (
         <PasswordLaunchSection secret={secret} />
