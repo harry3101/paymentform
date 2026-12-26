@@ -3,7 +3,7 @@ import { getDb, isMongoConfigured } from "./mongodb";
 
 export interface WorkshopMeetingSettings {
   subject: string;
-  /** Plain text body; supports {{name}}, {{participantId}}, {{meetingLink}}, {{meetingPassword}}, {{timings}}, {{platform}} */
+  /** Plain text body; supports {{name}}, {{username}}, {{meetingLink}}, {{meetingPassword}}, {{timings}}, {{platform}} */
   bodyMessage: string;
   meetingLink: string;
   meetingPassword: string;
@@ -26,10 +26,13 @@ type MailStatusDoc = ParticipantWorkshopMailStatus & { _id: string };
 
 const SETTINGS_DOC_ID = "workshop_meeting_default";
 
+export const WORKSHOP_USERNAME_NOTE =
+  "Make sure you join with given username during registration";
+
 export const DEFAULT_WORKSHOP_MEETING_SETTINGS: WorkshopMeetingSettings = {
   subject: "Workshop Meeting Invitation — SOC Arena 2026 | Curious Rabit",
   bodyMessage:
-    "Hi {{name}},\n\nCurious Rabit is inviting you to a meeting.\n\nParticipant ID: {{participantId}}\nPlatform: {{platform}}\nTimings: {{timings}}\nMeeting Password: {{meetingPassword}}\n\nJoin the meeting:\n{{meetingLink}}",
+    "Hi {{name}},\n\nCurious Rabit is inviting you to a meeting.\n\nUsername: {{username}}\nPlatform: {{platform}}\nTimings: {{timings}}\nMeeting Password: {{meetingPassword}}\n\nJoin the meeting:\n{{meetingLink}}\n\nMake sure you join with given username during registration",
   meetingLink: "",
   meetingPassword: "",
   timings: "1:30 - 3:30 PM",
@@ -42,9 +45,19 @@ function normalizeSettings(
   raw: Partial<WorkshopMeetingSettings> | null | undefined
 ): WorkshopMeetingSettings {
   const d = DEFAULT_WORKSHOP_MEETING_SETTINGS;
+  let cleanBody = String(raw?.bodyMessage ?? d.bodyMessage)
+    .replace(/\{\{\s*participantId\s*\}\}/gi, "")
+    .replace(/\{\{\s*participant_id\s*\}\}/gi, "")
+    .replace(/^[ \t]*Participant ID:[^\n]*\n?/gim, "")
+    .trim();
+  if (!cleanBody) cleanBody = d.bodyMessage;
+  if (!/join with given username during registration/i.test(cleanBody)) {
+    cleanBody = `${cleanBody}\n\n${WORKSHOP_USERNAME_NOTE}`;
+  }
+
   return {
     subject: String(raw?.subject ?? d.subject).trim() || d.subject,
-    bodyMessage: String(raw?.bodyMessage ?? d.bodyMessage).trim() || d.bodyMessage,
+    bodyMessage: cleanBody,
     meetingLink: String(raw?.meetingLink ?? "").trim(),
     meetingPassword: String(raw?.meetingPassword ?? "").trim(),
     timings: String(raw?.timings ?? d.timings).trim() || d.timings,

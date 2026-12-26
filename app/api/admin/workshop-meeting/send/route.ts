@@ -111,7 +111,7 @@ export async function POST(request: Request) {
         ok: true,
         sent: true,
         to: testEmail,
-        participantId: order.participantId,
+        username: order.student.username || "",
         fullName: order.student.fullName,
       });
     }

@@ -1,7 +1,10 @@
 import { isMailConfigured, sendViaSmtp } from "./mail";
 import { type PaymentOrder } from "./payment-store";
 import { escapeHtml } from "./security/html";
-import { type WorkshopMeetingSettings } from "./workshop-meeting-store";
+import {
+  WORKSHOP_USERNAME_NOTE,
+  type WorkshopMeetingSettings,
+} from "./workshop-meeting-store";
 
 function env(name: string): string {
   return (process.env[name] || "").trim().replace(/^["']|["']$/g, "");
@@ -21,17 +24,22 @@ function fullNameOf(order: PaymentOrder): string {
   );
 }
 
+function usernameOf(order: PaymentOrder): string {
+  return String(order.student?.username || "").replace(/^@/, "").trim();
+}
+
 /**
  * Pure builder for Workshop Meeting invitation emails.
- * Explicitly includes participant ID, full name, meeting link, password,
- * timings, and platform as requested by the organizer.
+ * Never exposes participant ID — shows name, registration username,
+ * meeting link, password, timings, platform, and join reminder.
  */
 export function buildWorkshopMeetingEmailContent(
   order: PaymentOrder,
   settings: WorkshopMeetingSettings
 ): { subject: string; text: string; html: string } {
   const fullName = fullNameOf(order);
-  const participantId = String(order.participantId || "").trim() || "—";
+  const rawUsername = usernameOf(order);
+  const usernameDisplay = rawUsername ? `@${rawUsername}` : "—";
   const meetingLink = safeHref(settings.meetingLink);
   const meetingPassword = String(settings.meetingPassword || "").trim() || "—";
   const timings = String(settings.timings || "").trim() || "—";
@@ -39,9 +47,11 @@ export function buildWorkshopMeetingEmailContent(
 
   const applyVars = (raw: string) =>
     String(raw || "")
+      .replace(/\{\{\s*participantId\s*\}\}/gi, "")
+      .replace(/\{\{\s*participant_id\s*\}\}/gi, "")
+      .replace(/^[ \t]*Participant ID:[^\n]*\n?/gim, "")
       .replace(/\{\{\s*name\s*\}\}/gi, fullName)
-      .replace(/\{\{\s*participantId\s*\}\}/gi, participantId)
-      .replace(/\{\{\s*participant_id\s*\}\}/gi, participantId)
+      .replace(/\{\{\s*username\s*\}\}/gi, usernameDisplay)
       .replace(/\{\{\s*email\s*\}\}/gi, order.student?.email || "—")
       .replace(/\{\{\s*meetingLink\s*\}\}/gi, meetingLink || "—")
       .replace(/\{\{\s*meetingPassword\s*\}\}/gi, meetingPassword)
@@ -49,9 +59,12 @@ export function buildWorkshopMeetingEmailContent(
       .replace(/\{\{\s*platform\s*\}\}/gi, platform);
 
   const subject = applyVars(settings.subject);
-  let body = applyVars(settings.bodyMessage);
+  let body = applyVars(settings.bodyMessage).trim();
   if (!body.toLowerCase().includes(fullName.toLowerCase())) {
     body = `Hi ${fullName},\n\n${body}`;
+  }
+  if (!/join with given username during registration/i.test(body)) {
+    body = `${body}\n\n${WORKSHOP_USERNAME_NOTE}`;
   }
 
   const text = [
@@ -59,11 +72,13 @@ export function buildWorkshopMeetingEmailContent(
     "",
     "Meeting details",
     `Name: ${fullName}`,
-    `Participant ID: ${participantId}`,
+    `Username: ${usernameDisplay}`,
     `Platform: ${platform}`,
     `Timings: ${timings}`,
     `Password: ${meetingPassword}`,
     meetingLink ? `Join the meeting: ${meetingLink}` : null,
+    "",
+    WORKSHOP_USERNAME_NOTE,
     "",
     settings.footerText,
   ]
@@ -82,10 +97,14 @@ export function buildWorkshopMeetingEmailContent(
     <div style="margin:18px 0;padding:18px 20px;border-radius:12px;background:#f4f7f6;border:1px solid #d5e0e3">
       <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#5b7076;font-weight:700;margin-bottom:10px">Workshop meeting details</div>
       <div style="margin-bottom:6px"><strong>Name:</strong> ${escapeHtml(fullName)}</div>
-      <div style="margin-bottom:6px"><strong>Participant ID:</strong> <code style="background:#e4ecee;padding:2px 7px;border-radius:6px;font-weight:800;letter-spacing:0.04em">${escapeHtml(participantId)}</code></div>
+      <div style="margin-bottom:6px"><strong>Username:</strong> <code style="background:#e4ecee;padding:2px 7px;border-radius:6px;font-weight:800">${escapeHtml(usernameDisplay)}</code></div>
       <div style="margin-bottom:6px"><strong>Platform:</strong> ${escapeHtml(platform)}</div>
       <div style="margin-bottom:6px"><strong>Timings:</strong> ${escapeHtml(timings)}</div>
       <div style="margin-bottom:6px"><strong>Password:</strong> <code style="background:#12262c;color:#ffffff;padding:3px 8px;border-radius:6px;font-weight:700">${escapeHtml(meetingPassword)}</code></div>
+    </div>
+
+    <div style="margin:14px 0;padding:12px 16px;border-radius:10px;background:#fff8e6;border:1px solid #f0cf85;color:#7a4f01;font-weight:600;font-size:14px">
+      ${escapeHtml(WORKSHOP_USERNAME_NOTE)}
     </div>
 
     ${

@@ -135,7 +135,7 @@ export default function WorkshopMeetingSection({ secret }: Props) {
         throw new Error(data?.message || data?.error || "Test mail failed");
       }
       setNotice(
-        `Test meeting mail sent to ${data.to} (Name: ${data.fullName}, Participant ID: ${data.participantId || "—"}).`
+        `Test meeting mail sent to ${data.to} (Name: ${data.fullName}, Username: ${data.username ? `@${data.username}` : "—"}).`
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Test mail failed");
@@ -157,7 +157,7 @@ export default function WorkshopMeetingSection({ secret }: Props) {
           ? `Send workshop meeting invitations to ${payload.orderIds.length} selected participant(s)?`
           : payload.onlyUnsent
             ? `Send workshop meeting invitations to all ${summary.pending} unsent paid participant(s)?`
-            : `Send workshop meeting invitations to ALL ${summary.totalPaid} paid participants now?\n\nEach mail includes their Name, Participant ID, Meeting Link, Password, Timings, and Platform.`;
+            : `Send workshop meeting invitations to ALL ${summary.totalPaid} paid participants now?\n\nEach mail includes their Name, Username, Meeting Link, Password, Timings, Platform, and join-with-username reminder.`;
 
     if (!window.confirm(confirmMessage)) return;
 
@@ -258,9 +258,10 @@ export default function WorkshopMeetingSection({ secret }: Props) {
             <h2>Workshop meeting invitation</h2>
             <p className="muted">
               Each mail automatically includes the participant&apos;s{" "}
-              <strong>Name</strong>, <strong>Participant ID</strong>, meeting
-              link, password, timings, and platform. Placeholders:{" "}
-              {"{{name}}"}, {"{{participantId}}"}, {"{{meetingLink}}"},{" "}
+              <strong>Name</strong>, registration <strong>Username</strong>,
+              meeting link, password, timings, platform, and the reminder to
+              join with their registered username (no participant ID).
+              Placeholders: {"{{name}}"}, {"{{username}}"}, {"{{meetingLink}}"},{" "}
               {"{{meetingPassword}}"}, {"{{timings}}"}, {"{{platform}}"}.
             </p>
           </div>
