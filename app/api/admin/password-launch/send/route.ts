@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { isAuthorizedAdmin } from "@/lib/admin-auth";
-import { decryptCredential } from "@/lib/credential-crypto";
+import {
+  decryptCredential,
+  encryptCredential,
+  generateStrongPassword,
+} from "@/lib/credential-crypto";
 import { sendPasswordLaunchEmail } from "@/lib/launch-mail";
 import {
   getPasswordLaunchSettings,
@@ -15,7 +19,10 @@ export const maxDuration = 60;
 
 /**
  * POST /api/admin/password-launch/send
- * Hard-blocked whenever password_launch settings.sendingEnabled !== true.
+ * Strictly manual (requires confirmSend=true).
+ * Respects settings.sendingEnabled === false pause lock.
+ * Automatically generates & encrypts a password for any paid participant
+ * who does not have one yet so nobody is skipped when admin clicks Send.
  */
 export async function POST(request: Request) {
   if (!isAuthorizedAdmin(request)) {
@@ -27,13 +34,13 @@ export async function POST(request: Request) {
 
   try {
     const settings = await getPasswordLaunchSettings();
-    if (settings.sendingEnabled !== true) {
+    if (settings.sendingEnabled === false) {
       return NextResponse.json(
         {
           ok: false,
           error: "SENDING_PAUSED",
           message:
-            "Password launch sending is currently paused. No emails were sent.",
+            "Password launch sending is currently paused. Click Enable sending first.",
         },
         { status: 403 }
       );
@@ -85,42 +92,65 @@ export async function POST(request: Request) {
 
     let sentCount = 0;
     let failedCount = 0;
+    let generatedCount = 0;
     const errors: { orderId: string; error: string }[] = [];
+    const results: {
+      orderId: string;
+      sent: boolean;
+      sentAt: string | null;
+      hasPassword: boolean;
+      passwordLength: number;
+      passwordUpdatedAt: string | null;
+      error: string | null;
+    }[] = [];
 
     for (const order of targets) {
-      const cred = credByOrder.get(order.orderId);
-      if (!cred?.passwordEncrypted) {
-        failedCount++;
-        const errText = "No password set";
-        errors.push({ orderId: order.orderId, error: errText });
-        await upsertParticipantCredential(order.orderId, {
-          sent: false,
-          lastError: errText,
-        });
-        continue;
+      const existingCred = credByOrder.get(order.orderId);
+      let plain = "";
+      let passwordLength = existingCred?.passwordLength || 0;
+      let passwordUpdatedAt = existingCred?.passwordUpdatedAt || null;
+
+      if (existingCred?.passwordEncrypted) {
+        try {
+          plain = decryptCredential(existingCred.passwordEncrypted);
+        } catch {
+          plain = "";
+        }
       }
 
-      let plain: string;
-      try {
-        plain = decryptCredential(cred.passwordEncrypted);
-      } catch {
-        failedCount++;
-        const errText = "Could not decrypt password";
-        errors.push({ orderId: order.orderId, error: errText });
-        await upsertParticipantCredential(order.orderId, {
-          sent: false,
-          lastError: errText,
+      // Auto-generate & persist an encrypted password if missing (ensures nobody is skipped)
+      if (!plain) {
+        plain = generateStrongPassword({
+          length: settings.passwordLength,
+          includeSymbols: settings.includeSymbols,
         });
-        continue;
+        passwordLength = plain.length;
+        passwordUpdatedAt = new Date().toISOString();
+        await upsertParticipantCredential(order.orderId, {
+          passwordEncrypted: encryptCredential(plain),
+          passwordLength,
+          passwordUpdatedAt,
+        });
+        generatedCount++;
       }
 
       const result = await sendPasswordLaunchEmail(order, settings, plain);
       if (result.sent) {
         sentCount++;
+        const sentAt = new Date().toISOString();
         await upsertParticipantCredential(order.orderId, {
           sent: true,
-          sentAt: new Date().toISOString(),
+          sentAt,
           lastError: null,
+        });
+        results.push({
+          orderId: order.orderId,
+          sent: true,
+          sentAt,
+          hasPassword: true,
+          passwordLength,
+          passwordUpdatedAt,
+          error: null,
         });
       } else {
         failedCount++;
@@ -130,6 +160,15 @@ export async function POST(request: Request) {
           sent: false,
           lastError: errText,
         });
+        results.push({
+          orderId: order.orderId,
+          sent: false,
+          sentAt: null,
+          hasPassword: true,
+          passwordLength,
+          passwordUpdatedAt,
+          error: errText,
+        });
       }
     }
 
@@ -137,6 +176,7 @@ export async function POST(request: Request) {
       total: targets.length,
       sentCount,
       failedCount,
+      generatedCount,
     });
 
     return NextResponse.json({
@@ -144,7 +184,9 @@ export async function POST(request: Request) {
       total: targets.length,
       sentCount,
       failedCount,
-      errors: errors.slice(0, 20),
+      generatedCount,
+      errors: errors.slice(0, 50),
+      results,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Send failed";

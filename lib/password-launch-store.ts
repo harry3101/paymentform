@@ -31,7 +31,8 @@ type CredentialDoc = ParticipantCredential & { _id: string };
 const SETTINGS_DOC_ID = "password_launch_default";
 
 export const DEFAULT_PASSWORD_LAUNCH_SETTINGS: PasswordLaunchSettings = {
-  sendingEnabled: false,
+  // Unlocked for manual admin send (still requires explicit button click + confirmSend=true)
+  sendingEnabled: true,
   subject: "Your Portal Login Credentials — SOC Arena",
   bodyMessage:
     "Hi {{name}},\n\nYour access credentials for SOC Arena are ready.\n\nUsername: {{username}}\nEmail: {{email}}\nPassword: {{password}}\nLogin URL: {{loginUrl}}\n\nPlease keep these credentials private.",
@@ -57,8 +58,8 @@ function normalizeSettings(
     .trim();
 
   return {
-    // Default strictly to false unless explicitly set to boolean true
-    sendingEnabled: raw?.sendingEnabled === true,
+    // Only paused when explicitly set to false by admin
+    sendingEnabled: raw?.sendingEnabled !== false,
     subject: String(raw?.subject ?? d.subject).trim() || d.subject,
     bodyMessage: cleanBody || d.bodyMessage,
     loginUrl: String(raw?.loginUrl ?? "").trim(),

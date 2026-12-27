@@ -33,7 +33,7 @@ type Props = {
 };
 
 const EMPTY_SETTINGS: LaunchSettings = {
-  sendingEnabled: false,
+  sendingEnabled: true,
   subject: "",
   bodyMessage: "",
   loginUrl: "",
@@ -57,6 +57,7 @@ export default function PasswordLaunchSection({ secret }: Props) {
   const [saving, setSaving] = useState(false);
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -69,6 +70,13 @@ export default function PasswordLaunchSection({ secret }: Props) {
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [manualPassword, setManualPassword] = useState("");
+  const [progress, setProgress] = useState<{
+    done: number;
+    total: number;
+    sent: number;
+    failed: number;
+    currentEmail: string;
+  } | null>(null);
 
   const headers = useMemo(
     () => ({
@@ -108,6 +116,48 @@ export default function PasswordLaunchSection({ secret }: Props) {
   useEffect(() => {
     void loadData();
   }, [loadData]);
+
+  async function downloadCredentialsCsv() {
+    const missingNote =
+      summary.missingPassword > 0
+        ? `\n\n${summary.missingPassword} participant(s) don't have a password yet — strong passwords will be generated and encrypted automatically first so every row is filled.`
+        : "";
+    const ok = window.confirm(
+      `Download CSV file with username, email, and plaintext passwords for all ${summary.totalPaid} paid participants?${missingNote}\n\nKeep this file private and delete it after use.`
+    );
+    if (!ok) return;
+
+    setExporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(
+        "/api/admin/password-launch/export?generateMissing=1",
+        {
+          headers: { "x-admin-secret": secret },
+        }
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || `Export failed (HTTP ${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "participants-credentials.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setNotice("Downloaded participants-credentials.csv (username, email, password).");
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not export CSV");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   async function saveSettings(e: FormEvent) {
     e.preventDefault();
@@ -347,46 +397,174 @@ export default function PasswordLaunchSection({ secret }: Props) {
     }
   }
 
+  async function sendOneWithRetry(orderId: string): Promise<{
+    sent: boolean;
+    sentAt: string | null;
+    hasPassword: boolean;
+    passwordLength: number;
+    passwordUpdatedAt: string | null;
+    error: string | null;
+  }> {
+    let lastError = "Send failed";
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch("/api/admin/password-launch/send", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            mode: "single",
+            orderId,
+            confirmSend: true,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        const item = Array.isArray(data?.results) ? data.results[0] : null;
+        if (res.ok && item?.sent) {
+          return {
+            sent: true,
+            sentAt: item.sentAt || new Date().toISOString(),
+            hasPassword: true,
+            passwordLength: item.passwordLength || 12,
+            passwordUpdatedAt: item.passwordUpdatedAt || null,
+            error: null,
+          };
+        }
+        lastError =
+          item?.error ||
+          data?.message ||
+          data?.error ||
+          `HTTP ${res.status}`;
+        if (res.status === 401 || res.status === 403 || res.status === 400) {
+          break;
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err.message : "Network error";
+      }
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+    return {
+      sent: false,
+      sentAt: null,
+      hasPassword: true,
+      passwordLength: 0,
+      passwordUpdatedAt: null,
+      error: lastError,
+    };
+  }
+
   async function sendPasswords(payload: {
     mode: "single" | "bulk";
     orderId?: string;
     orderIds?: string[];
     onlyUnsent?: boolean;
+    onlyFailed?: boolean;
   }) {
     if (!settings.sendingEnabled) {
-      setError("Password launch sending is paused. No emails were sent.");
+      setError("Password launch sending is paused. Click Enable sending first.");
       return;
     }
+
+    let targets: CredentialParticipant[] = [];
+    if (payload.mode === "single" && payload.orderId) {
+      targets = participants.filter((p) => p.orderId === payload.orderId);
+    } else if (payload.orderIds?.length) {
+      const wanted = new Set(payload.orderIds);
+      targets = participants.filter((p) => wanted.has(p.orderId));
+    } else if (payload.onlyFailed) {
+      targets = participants.filter((p) => !p.sent && Boolean(p.lastError));
+    } else if (payload.onlyUnsent) {
+      targets = participants.filter((p) => !p.sent);
+    } else {
+      targets = participants;
+    }
+
+    if (!targets.length) {
+      setError("No matching participants to send.");
+      return;
+    }
+
+    const missingCount = targets.filter((p) => !p.hasPassword).length;
+    const missingNote = missingCount
+      ? `\n\n${missingCount} participant(s) don't have a password yet — strong passwords will be generated and encrypted automatically before sending.`
+      : "";
+
     const label =
       payload.mode === "single"
-        ? "Send login password email to this participant?"
-        : payload.orderIds?.length
-          ? `Send login password emails to ${payload.orderIds.length} selected participant(s)?`
-          : "Send login password emails to ALL unsent paid participants?";
+        ? `Send login password email to ${targets[0]!.fullName} (${targets[0]!.email})?${missingNote}`
+        : `Send login password emails to ${targets.length} paid participant(s)?\n\nEmails send one-by-one with automatic retry so every participant receives their mail without timeouts.${missingNote}`;
     if (!window.confirm(label)) return;
 
     setSending(true);
     setError(null);
     setNotice(null);
+    let sentCount = 0;
+    let failedCount = 0;
+    setProgress({
+      done: 0,
+      total: targets.length,
+      sent: 0,
+      failed: 0,
+      currentEmail: "",
+    });
+
     try {
-      const res = await fetch("/api/admin/password-launch/send", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ ...payload, confirmSend: true }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.message || data?.error || "Send failed");
+      for (let i = 0; i < targets.length; i++) {
+        const target = targets[i]!;
+        setProgress({
+          done: i,
+          total: targets.length,
+          sent: sentCount,
+          failed: failedCount,
+          currentEmail: target.email,
+        });
+
+        const outcome = await sendOneWithRetry(target.orderId);
+        if (outcome.sent) sentCount++;
+        else failedCount++;
+
+        setParticipants((prev) =>
+          prev.map((row) =>
+            row.orderId === target.orderId
+              ? {
+                  ...row,
+                  hasPassword: row.hasPassword || outcome.hasPassword,
+                  passwordLength: row.passwordLength || outcome.passwordLength,
+                  passwordUpdatedAt:
+                    row.passwordUpdatedAt || outcome.passwordUpdatedAt,
+                  sent: outcome.sent,
+                  sentAt: outcome.sentAt,
+                  lastError: outcome.error,
+                }
+              : row
+          )
+        );
+
+        setProgress({
+          done: i + 1,
+          total: targets.length,
+          sent: sentCount,
+          failed: failedCount,
+          currentEmail: target.email,
+        });
       }
+
       setNotice(
-        `Processed ${data.total}: ${data.sentCount} sent, ${data.failedCount} failed.`
+        `Finished ${targets.length}: ${sentCount} sent, ${failedCount} failed.`
       );
+      if (failedCount > 0) {
+        setError(
+          `${failedCount} email(s) failed. Use "Retry failed" to resend only failed participants.`
+        );
+      }
       setSelected(new Set());
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Send failed");
     } finally {
       setSending(false);
+      setProgress(null);
     }
   }
 
@@ -429,6 +607,11 @@ export default function PasswordLaunchSection({ secret }: Props) {
     setSelected(next);
   }
 
+  const failedCount = useMemo(
+    () => participants.filter((p) => !p.sent && Boolean(p.lastError)).length,
+    [participants]
+  );
+
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div
@@ -438,24 +621,74 @@ export default function PasswordLaunchSection({ secret }: Props) {
         <div>
           <strong>
             {settings.sendingEnabled
-              ? "Sending is LIVE for password launch"
-              : "Sending PAUSED — safe draft mode"}
+              ? "Sending is UNLOCKED — manual click only"
+              : "Sending PAUSED — locked"}
           </strong>
           <span>
             {settings.sendingEnabled
-              ? "Password emails will be sent only when you click a Send button."
-              : "No passwords will be sent to any participant until you enable sending."}
+              ? "Click Send to deliver login passwords to participants. Missing passwords are generated automatically."
+              : "No passwords will be sent until you enable sending."}
           </span>
         </div>
-        <button
-          type="button"
-          className={`btn sm ${settings.sendingEnabled ? "danger" : "secondary"}`}
-          disabled={saving}
-          onClick={() => toggleSendingEnabled(!settings.sendingEnabled)}
-        >
-          {settings.sendingEnabled ? "Pause sending" : "Enable sending (later)"}
-        </button>
+        <div className="inline-actions">
+          <button
+            type="button"
+            className="btn sm"
+            disabled={
+              !settings.sendingEnabled || sending || loading || summary.totalPaid === 0
+            }
+            onClick={() => sendPasswords({ mode: "bulk" })}
+          >
+            {sending && progress
+              ? `Sending ${progress.done}/${progress.total}…`
+              : `Send to all participants (${summary.totalPaid})`}
+          </button>
+          <button
+            type="button"
+            className={`btn sm ${settings.sendingEnabled ? "danger" : "secondary"}`}
+            disabled={saving || sending}
+            onClick={() => toggleSendingEnabled(!settings.sendingEnabled)}
+          >
+            {settings.sendingEnabled ? "Pause sending" : "Enable sending"}
+          </button>
+        </div>
       </div>
+
+      {progress ? (
+        <div
+          className="card"
+          style={{ padding: "12px 16px", background: "#f8fbfa" }}
+          aria-live="polite"
+        >
+          <div className="row" style={{ justifyContent: "space-between", marginBottom: 6 }}>
+            <strong style={{ fontSize: 13 }}>
+              Sending {progress.done} / {progress.total} · Sent: {progress.sent} · Failed:{" "}
+              {progress.failed}
+            </strong>
+            <span className="muted" style={{ fontSize: 12 }}>
+              {progress.currentEmail}
+            </span>
+          </div>
+          <div
+            style={{
+              height: 8,
+              width: "100%",
+              background: "#e1ece9",
+              borderRadius: 999,
+              overflow: "hidden",
+            }}
+          >
+            <div
+              style={{
+                height: "100%",
+                width: `${progress.total ? Math.round((progress.done / progress.total) * 100) : 0}%`,
+                background: "var(--ops-mint)",
+                transition: "width 0.2s ease",
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
 
       {error ? <p className="error">{error}</p> : null}
       {notice ? <p className="notice">{notice}</p> : null}
@@ -589,6 +822,14 @@ export default function PasswordLaunchSection({ secret }: Props) {
             >
               Regenerate all passwords
             </button>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={exporting || loading || summary.totalPaid === 0}
+              onClick={() => downloadCredentialsCsv()}
+            >
+              {exporting ? "Preparing CSV…" : "Download CSV"}
+            </button>
           </div>
         </form>
       </section>
@@ -623,6 +864,14 @@ export default function PasswordLaunchSection({ secret }: Props) {
               <option value="sent">Sent</option>
               <option value="pending">Not sent</option>
             </select>
+            <button
+              type="button"
+              className="btn secondary"
+              disabled={exporting || loading || summary.totalPaid === 0}
+              onClick={() => downloadCredentialsCsv()}
+            >
+              {exporting ? "Preparing CSV…" : "Download CSV"}
+            </button>
           </div>
         </div>
 
@@ -651,11 +900,41 @@ export default function PasswordLaunchSection({ secret }: Props) {
           <button
             type="button"
             className="btn sm"
+            disabled={!settings.sendingEnabled || sending || summary.totalPaid === 0}
+            title={
+              settings.sendingEnabled
+                ? "Send passwords to all paid participants (auto-generates missing passwords)"
+                : "Paused — enable sending above first"
+            }
+            onClick={() => sendPasswords({ mode: "bulk" })}
+          >
+            {settings.sendingEnabled
+              ? `Send to all (${summary.totalPaid})`
+              : "Send to all (paused)"}
+          </button>
+          <button
+            type="button"
+            className="btn secondary sm"
+            disabled={!settings.sendingEnabled || sending || summary.pending === 0}
+            title={
+              settings.sendingEnabled
+                ? "Send passwords to all unsent paid participants"
+                : "Paused — enable sending above first"
+            }
+            onClick={() => sendPasswords({ mode: "bulk", onlyUnsent: true })}
+          >
+            {settings.sendingEnabled
+              ? `Send all unsent (${summary.pending})`
+              : "Send all unsent (paused)"}
+          </button>
+          <button
+            type="button"
+            className="btn secondary sm"
             disabled={!settings.sendingEnabled || sending || selected.size === 0}
             title={
               settings.sendingEnabled
                 ? "Send passwords to selected participants"
-                : "Paused — enable sending above on launch day"
+                : "Paused — enable sending above first"
             }
             onClick={() =>
               sendPasswords({
@@ -668,21 +947,16 @@ export default function PasswordLaunchSection({ secret }: Props) {
               ? `Send selected (${selected.size})`
               : "Send selected (paused)"}
           </button>
-          <button
-            type="button"
-            className="btn secondary sm"
-            disabled={!settings.sendingEnabled || sending || summary.pending === 0}
-            title={
-              settings.sendingEnabled
-                ? "Send passwords to all unsent participants"
-                : "Paused — enable sending above on launch day"
-            }
-            onClick={() => sendPasswords({ mode: "bulk", onlyUnsent: true })}
-          >
-            {settings.sendingEnabled
-              ? `Send all unsent (${summary.pending})`
-              : "Send all unsent (paused)"}
-          </button>
+          {failedCount > 0 ? (
+            <button
+              type="button"
+              className="btn danger sm"
+              disabled={!settings.sendingEnabled || sending}
+              onClick={() => sendPasswords({ mode: "bulk", onlyFailed: true })}
+            >
+              Retry failed ({failedCount})
+            </button>
+          ) : null}
         </div>
 
         <div style={{ overflowX: "auto" }}>
@@ -848,8 +1122,11 @@ export default function PasswordLaunchSection({ secret }: Props) {
                         <button
                           type="button"
                           className="btn sm"
-                          disabled={
-                            !settings.sendingEnabled || sending || !p.hasPassword
+                          disabled={!settings.sendingEnabled || sending}
+                          title={
+                            p.hasPassword
+                              ? "Send password email"
+                              : "Will auto-generate a password and send it"
                           }
                           onClick={() =>
                             sendPasswords({

@@ -44,9 +44,9 @@ const sampleOrder: PaymentOrder = {
 };
 
 describe("certification and password launch safety defaults", () => {
-  it("defaults sendingEnabled strictly to false for both sections", () => {
+  it("keeps certification paused by default and password launch unlocked for manual send", () => {
     expect(DEFAULT_CERTIFICATION_SETTINGS.sendingEnabled).toBe(false);
-    expect(DEFAULT_PASSWORD_LAUNCH_SETTINGS.sendingEnabled).toBe(false);
+    expect(DEFAULT_PASSWORD_LAUNCH_SETTINGS.sendingEnabled).toBe(true);
   });
 
   it("refuses to send certification email while paused", async () => {
