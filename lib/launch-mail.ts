@@ -178,7 +178,8 @@ export function buildPasswordLaunchEmailContent(
     </div>
     ${
       loginHref
-        ? `<p style="margin:18px 0"><a href="${escapeHtml(loginHref)}" style="display:inline-block;background:#1fb87e;color:#fff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:10px">Open portal</a></p>`
+        ? `<p style="margin:18px 0"><a href="${escapeHtml(loginHref)}" style="display:inline-block;background:#1fb87e;color:#fff;text-decoration:none;font-weight:700;padding:12px 18px;border-radius:10px">Login to SOC Arena Hackathon</a></p>
+           <p style="font-size:12px;color:#5b7076;word-break:break-all">Platform URL: <a href="${escapeHtml(loginHref)}">${escapeHtml(loginHref)}</a></p>`
         : ""
     }
     <p style="margin-top:22px;color:#5b7076;font-size:13px">${escapeHtml(settings.footerText)}</p>

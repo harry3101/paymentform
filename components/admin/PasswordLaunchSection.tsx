@@ -36,7 +36,7 @@ const EMPTY_SETTINGS: LaunchSettings = {
   sendingEnabled: true,
   subject: "",
   bodyMessage: "",
-  loginUrl: "",
+  loginUrl: "https://soc-arena-web.onrender.com",
   footerText: "",
   passwordLength: 12,
   includeSymbols: true,
@@ -736,7 +736,7 @@ export default function PasswordLaunchSection({ secret }: Props) {
                 onChange={(e) =>
                   setSettings((s) => ({ ...s, loginUrl: e.target.value }))
                 }
-                placeholder="https://arena.curiousrabit.online/login"
+                placeholder="https://soc-arena-web.onrender.com"
               />
             </div>
           </div>

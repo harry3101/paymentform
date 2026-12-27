@@ -44,9 +44,12 @@ const sampleOrder: PaymentOrder = {
 };
 
 describe("certification and password launch safety defaults", () => {
-  it("keeps certification paused by default and password launch unlocked for manual send", () => {
+  it("keeps certification paused by default and password launch unlocked with hackathon login URL", () => {
     expect(DEFAULT_CERTIFICATION_SETTINGS.sendingEnabled).toBe(false);
     expect(DEFAULT_PASSWORD_LAUNCH_SETTINGS.sendingEnabled).toBe(true);
+    expect(DEFAULT_PASSWORD_LAUNCH_SETTINGS.loginUrl).toBe(
+      "https://soc-arena-web.onrender.com"
+    );
   });
 
   it("refuses to send certification email while paused", async () => {

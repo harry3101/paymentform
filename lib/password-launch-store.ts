@@ -30,13 +30,15 @@ type CredentialDoc = ParticipantCredential & { _id: string };
 
 const SETTINGS_DOC_ID = "password_launch_default";
 
+export const DEFAULT_HACKATHON_LOGIN_URL = "https://soc-arena-web.onrender.com";
+
 export const DEFAULT_PASSWORD_LAUNCH_SETTINGS: PasswordLaunchSettings = {
   // Unlocked for manual admin send (still requires explicit button click + confirmSend=true)
   sendingEnabled: true,
   subject: "Your Portal Login Credentials — SOC Arena",
   bodyMessage:
     "Hi {{name}},\n\nYour access credentials for SOC Arena are ready.\n\nUsername: {{username}}\nEmail: {{email}}\nPassword: {{password}}\nLogin URL: {{loginUrl}}\n\nPlease keep these credentials private.",
-  loginUrl: "",
+  loginUrl: DEFAULT_HACKATHON_LOGIN_URL,
   footerText: "— Curious Rabit Team",
   passwordLength: 12,
   includeSymbols: true,
@@ -62,7 +64,7 @@ function normalizeSettings(
     sendingEnabled: raw?.sendingEnabled !== false,
     subject: String(raw?.subject ?? d.subject).trim() || d.subject,
     bodyMessage: cleanBody || d.bodyMessage,
-    loginUrl: String(raw?.loginUrl ?? "").trim(),
+    loginUrl: String(raw?.loginUrl ?? "").trim() || d.loginUrl,
     footerText: String(raw?.footerText ?? d.footerText).trim() || d.footerText,
     passwordLength,
     includeSymbols: raw?.includeSymbols !== false,
